@@ -25,19 +25,18 @@ def create_indexes(client):
 
     for collection_name, field, idx_type in INDEX_SPEC:
         collection = db[collection_name]
-        # 先清掉同字段的旧索引，避免重复创建冲突
-        existing = {idx["name"]: idx for idx in collection.list_indexes()}
-        old_key_name = None
-        for name, info in existing.items():
-            if name == "_id_":
+        # 先清掉同字段的旧索引，避免重复创建冲突。
+        # 注意：text 索引在 list_indexes() 中返回的 key 是
+        # {"_fts": "text", "_ftsx": 1}，并不包含原字段名，
+        # 因此必须用 "_fts" 判断，否则旧 text 索引永远清理不掉。
+        for idx in list(collection.list_indexes()):
+            if idx["name"] == "_id_":
                 continue
-            keys = list(info["key"].keys())
-            if keys and keys[0] == field:
-                old_key_name = name
+            keys = idx["key"]
+            if "_fts" in keys or field in keys:
+                collection.drop_index(idx["name"])
+                print("  [清理] 已删除旧索引 %s.%s" % (collection_name, idx["name"]))
                 break
-        if old_key_name:
-            collection.drop_index(old_key_name)
-            print("  [清理] 已删除旧索引 %s.%s" % (collection_name, old_key_name))
 
         # 创建新索引
         idx_info = collection.create_index([(field, idx_type)])

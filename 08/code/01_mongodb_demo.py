@@ -5,18 +5,17 @@
 
 关键设计：
   - users.location 使用 GeoJSON Point，坐标落在北京城区（便于 near 查询）。
-  - posts.content **前置空格分隔的标签词**，MongoDB text index 的 simple
-    tokenizer 按空白/标点切分，只有空格分隔才能把“美食”切成独立 token，
-    否则会被当成“美”、“食”两个单字而无法命中。
+  - posts.content **前置空格分隔的标签词**：MongoDB text index 的 simple
+    tokenizer 只按空白/标点切分，连续中文会被当作一个整体 token，
+    因此必须用空格把“美食”等标签词独立出来，$text 才能命中。
   - tags 数组与 content 前的标签词保持一致，便于 $addToSet 演示。
 """
 
 import random
 from datetime import datetime, timedelta
 
-from bson import ObjectId
 from faker import Faker
-from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo import DESCENDING, MongoClient
 
 
 DB_NAME = "SocialAppDB"
@@ -43,6 +42,25 @@ TAG_WEIGHTS = [
     4, 3, 3, 2,                # 职场系列（12）
 ]
 
+# 与 00_create_index.py 一致的三类索引（本脚本会幂等确保存在）
+INDEX_SPEC = [
+    ("users", "location", "2dsphere"),
+    ("posts", "content", "text"),
+    ("posts", "author_id", 1),
+]
+
+
+def ensure_indexes(client):
+    """确保 $near / $text / 聚合所需索引已存在。
+
+    这样即使未先执行 00_create_index.py，本脚本也能独立运行，
+    避免 CI 中报 "text index required" 错误。
+    """
+    db = client[DB_NAME]
+    for col_name, field, idx_type in INDEX_SPEC:
+        db[col_name].create_index([(field, idx_type)])
+    print("[索引] 已确保 2dsphere / text / 普通索引就位")
+
 
 # ──────────────────────────────────────
 # 数据生成
@@ -68,14 +86,14 @@ def generate_users(fake, n):
 
 
 def pick_tags_with_content(fake):
-    """随机抽 1-5 个标签词，生成正文。"""
+    """随机抽 1-5 个互不重复的标签词，并返回正文段落。"""
     k = random.randint(1, 5)
-    tags = random.choices(TAG_POOL, weights=TAG_WEIGHTS, k=k)
-    # 正文：faker 生成一段中文（zh_CN）
+    # random.choices 是有放回抽样，可能抽到重复词，用 dict.fromkeys 保序去重
+    tags = list(dict.fromkeys(
+        random.choices(TAG_POOL, weights=TAG_WEIGHTS, k=k)
+    ))
     body = fake.text(max_nb_chars=80)
-    # 前置空格分隔标签词，供 text index 切分命中
-    content = " ".join(tags) + "  " + body
-    return tags, content
+    return tags, body
 
 
 def generate_posts(fake, user_ids, n):
@@ -85,11 +103,12 @@ def generate_posts(fake, user_ids, n):
     posts = []
     base_time = datetime(2025, 1, 1)
     for i in range(n):
-        tags, content = pick_tags_with_content(fake)
+        tags, body = pick_tags_with_content(fake)
         # 强制前 650 条含 "美食"，保证文本搜索命中量达标
         if i < 650 and "美食" not in tags:
-            tags = ["美食"] + [t for t in tags[:4] if t != "美食"]
-            content = " ".join(tags) + "  " + content.split("  ", 1)[1]
+            tags = ["美食"] + tags
+        # 标签词以空格前置，再加正文，供 text 索引按空格切分
+        content = " ".join(tags) + "  " + body
         author_id = random.choice(user_ids)
         posts.append({
             "author_id": author_id,
@@ -111,7 +130,9 @@ def seed_database(client):
     db.posts.delete_many({})
 
     fake = Faker("zh_CN")
-    random.seed(42)   # 固定种子，保证每次运行结果可复现
+    # Faker 有独立的随机源，必须单独播种，否则正文每次都不一致
+    Faker.seed(42)
+    random.seed(42)   # 固定标准库随机种子，保证数值/坐标等字段可复现
 
     users = generate_users(fake, N_USERS)
     result = db.users.insert_many(users)
@@ -236,7 +257,9 @@ def demo_nearby_users(client):
         print("  [%2d] username=%-18s  (lng=%.4f, lat=%.4f)" % (
             i, u["username"], lng, lat))
 
-    return len(rows) >= 1 and rows[0]["username"] != rows[-1]["username"]
+    # 验收只看是否返回了范围内的用户，不比较首尾用户名
+    # （仅返回 1 条时首尾相同，旧写法会误判失败）
+    return len(rows) >= 1
 
 
 # ──────────────────────────────────────
@@ -331,6 +354,9 @@ def main():
     print("=" * 60)
     client = MongoClient("localhost", 27017, serverSelectionTimeoutMS=3000)
     print(client.admin.command("ping"))
+
+    # 步骤 0：确保索引就位（可独立运行，不依赖 00_create_index.py）
+    ensure_indexes(client)
 
     # 步骤 A：生成数据
     seed_database(client)
