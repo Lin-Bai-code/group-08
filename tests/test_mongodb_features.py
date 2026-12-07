@@ -11,7 +11,7 @@ import unittest
 from pymongo import MongoClient
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEMO_PATH = os.path.join(BASE_DIR, "08", "code", "01_mongodb_demo.py")
+DEMO_PATH = os.path.join(BASE_DIR, "08", "code", "backend", "01_mongodb_demo.py")
 
 
 def load_demo():
