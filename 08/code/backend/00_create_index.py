@@ -65,7 +65,7 @@ def main():
     create_indexes(client)
     verify_indexes(client)
 
-    print("\n✅ 三个索引均已就位。下一步运行: python 08/code/01_mongodb_demo.py")
+    print("\n✅ 三个索引均已就位。下一步运行: python 08/code/backend/01_mongodb_demo.py")
     client.close()
 
 
