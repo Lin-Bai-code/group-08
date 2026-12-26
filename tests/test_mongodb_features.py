@@ -1,97 +1,78 @@
-# -*- coding: utf-8 -*-
-"""issue #3 三条验收标准的自动化测试，供 CI 执行。"""
-
-import contextlib
+"""#3 regressions execute the same implementation as the demonstrations."""
+import sys
+from pathlib import Path
 import importlib.util
-import io
-import math
-import os
 import unittest
-
-from pymongo import MongoClient
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEMO_PATH = os.path.join(BASE_DIR, "08", "code", "backend", "01_mongodb_demo.py")
-
-
-def load_demo():
-    """按文件路径加载 01_mongodb_demo.py（文件名以数字开头无法直接 import）。"""
-    spec = importlib.util.spec_from_file_location("mongodb_demo", DEMO_PATH)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def haversine(lng1, lat1, lng2, lat2):
-    """计算两点间球面距离（米）。"""
-    radius = 6371000
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    dp = math.radians(lat2 - lat1)
-    dl = math.radians(lng2 - lng1)
-    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    return 2 * radius * math.asin(math.sqrt(a))
-
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "08/code/backend"))
+from mongo_config import connect, select_database, require_target, TEST_DB
+from data_model import seed_database
+from features import nearby_users, search_posts, demonstrate_tag_dedup, distance_m
+from app import create_app
 
 class TestMongodbFeatures(unittest.TestCase):
-    """先建索引并灌入数据，再逐条验证特色查询。"""
-
     @classmethod
     def setUpClass(cls):
-        cls.demo = load_demo()
-        cls.client = MongoClient("localhost", 27017, serverSelectionTimeoutMS=5000)
-        cls.client.admin.command("ping")
-        # 屏蔽灌数据时的演示输出，保持 CI 日志干净
-        with contextlib.redirect_stdout(io.StringIO()):
-            cls.demo.ensure_indexes(cls.client)
-            cls.demo.seed_database(cls.client)
-        cls.db = cls.client[cls.demo.DB_NAME]
+        cls.client = connect()
+        cls.db = select_database(cls.client, TEST_DB)
+        require_target(cls.db.name, TEST_DB)
+        seed_database(cls.db, reset=True, confirmation=TEST_DB)
 
     @classmethod
     def tearDownClass(cls):
         cls.client.close()
 
     def test_nearby_users_sorted_by_distance(self):
-        """$near 返回 5000 米内用户，且按距离由近及远。"""
-        center = [116.4074, 39.9042]
-        rows = list(self.db.users.find({
-            "location": {"$near": {
-                "$geometry": {"type": "Point", "coordinates": center},
-                "$maxDistance": 5000,
-            }}
-        }).limit(10))
-        self.assertTrue(1 <= len(rows) <= 10)
-        distances = [
-            haversine(center[0], center[1],
-                      r["location"]["coordinates"][0], r["location"]["coordinates"][1])
-            for r in rows
-        ]
+        rows = nearby_users(self.db)
+        self.assertEqual(len(rows), 10)
+        distances = [distance_m((116.4074, 39.9042), r["location"]["coordinates"]) for r in rows]
         self.assertEqual(distances, sorted(distances))
         self.assertTrue(all(d <= 5000 for d in distances))
+        self.assertEqual(nearby_users(self.db, 0, 0), [])
+
+    def test_nearby_invalid_arguments(self):
+        for kw in ({"longitude": 181}, {"latitude": -91}, {"radius": -1},
+                   {"limit": 0}, {"latitude": float("nan")}):
+            with self.assertRaises(ValueError):
+                nearby_users(self.db, **kw)
 
     def test_text_search_hits_and_sorted(self):
-        """$text 搜索“美食”命中 600+，且 textScore 降序。"""
-        total = self.db.posts.count_documents({"$text": {"$search": "美食"}})
-        self.assertGreaterEqual(total, 600)
-        rows = list(self.db.posts.find(
-            {"$text": {"$search": "美食"}},
-            {"score": {"$meta": "textScore"}},
-        ).sort([("score", {"$meta": "textScore"})]).limit(10))
-        scores = [r["score"] for r in rows]
+        result = search_posts(self.db)
+        self.assertEqual(result["total"], 650)
+        self.assertEqual(len(result["items"]), 10)
+        scores = [r["score"] for r in result["items"]]
         self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(search_posts(self.db, "不存在的关键词xyz")["total"], 0)
 
     def test_add_to_set_deduplicates(self):
-        """$addToSet 重复插入同一标签时数组长度不增加。"""
-        post = self.db.posts.find_one({}, {"tags": 1})
-        before = len(post["tags"])
-        tag = "测试标签_去重验证"
-        for _ in range(2):
-            self.db.posts.update_one({"_id": post["_id"]}, {"$addToSet": {"tags": tag}})
-        after = self.db.posts.find_one({"_id": post["_id"]})["tags"]
-        self.assertEqual(len(after), before + 1)
-        self.assertEqual(after.count(tag), 1)
-        # 还原数据，避免影响其他用例
-        self.db.posts.update_one({"_id": post["_id"]}, {"$pull": {"tags": tag}})
+        post = self.db.posts.find_one()
+        self.assertTrue(demonstrate_tag_dedup(self.db, post["_id"]))
+        self.assertEqual(post, self.db.posts.find_one({"_id": post["_id"]}))
 
+    def test_existing_tag_is_preserved(self):
+        post = self.db.posts.find_one()
+        self.assertTrue(demonstrate_tag_dedup(self.db, post["_id"], post["tags"][0]))
+        self.assertEqual(post, self.db.posts.find_one({"_id": post["_id"]}))
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_demonstrations_use_test_database(self):
+        path = Path(__file__).resolve().parents[1] / "08/code/backend/01_mongodb_demo.py"
+        spec = importlib.util.spec_from_file_location("demo", path)
+        demo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(demo)
+        for function in (demo.demo_nearby_users, demo.demo_text_search, demo.demo_add_to_set):
+            self.assertTrue(function(self.client, TEST_DB))
+
+    def test_http_integration(self):
+        browser = create_app(self.db).test_client()
+        self.assertEqual(browser.get("/health").status_code, 200)
+        self.assertEqual(len(browser.get("/api/nearby").json), 10)
+        self.assertEqual(browser.get("/api/posts/search").json["total"], 650)
+        self.assertEqual(browser.get("/api/nearby?limit=0").status_code, 400)
+        self.assertEqual(browser.post("/api/posts/invalid/tags", json={"tag": "x"}).status_code, 400)
+        ident = self.db.posts.insert_one({"content": "测试", "tags": []}).inserted_id
+        try:
+            url = f"/api/posts/{ident}/tags"
+            self.assertEqual(browser.post(url, json={"tag": "x"}).json["modified"], 1)
+            self.assertEqual(browser.post(url, json={"tag": "x"}).json["modified"], 0)
+            self.assertEqual(browser.post(url, json=[]).status_code, 400)
+        finally:
+            self.db.posts.delete_one({"_id": ident})
