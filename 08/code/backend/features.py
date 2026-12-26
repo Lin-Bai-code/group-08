@@ -22,6 +22,8 @@ def nearby_users(db, longitude=CENTER[0], latitude=CENTER[1], radius=5000, limit
         "$geometry": {"type": "Point", "coordinates": center},
         "$maxDistance": radius}}}).limit(limit))
     for row in rows:
+        row.setdefault("nickname", row["username"])
+        row.setdefault("gender", "未填写")
         row["distance_m"] = distance_m(center, row["location"]["coordinates"])
     return rows
 
@@ -32,8 +34,8 @@ def search_posts(db, keyword="美食", limit=10):
         raise ValueError("limit 必须为 1 至 100 的整数")
     query = {"$text": {"$search": keyword}}
     rows = list(db.posts.find(query, {"score": {"$meta": "textScore"},
-                                     "content": 1, "tags": 1, "author_id": 1})
-                .sort([("score", {"$meta": "textScore"})]).limit(limit))
+                                     "content": 1, "tags": 1, "author_id": 1, "likes": 1})
+                .sort([("score", {"$meta": "textScore"}), ("_id", 1)]).limit(limit))
     return {"total": db.posts.count_documents(query), "items": rows}
 
 def add_tag(db, post_id, tag):

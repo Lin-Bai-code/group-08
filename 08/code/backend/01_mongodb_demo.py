@@ -1,16 +1,7 @@
-"""Guarded initialization and the existing CRUD/aggregation/#3 demonstrations."""
+"""Demonstrate CRUD, aggregation and #3 on an initialized database."""
 from mongo_config import connect, parser, select_database
-from indexes import ensure_indexes as create_indexes
-from data_model import generate_users, generate_posts, seed_database as seed
 from features import nearby_users, search_posts, demonstrate_tag_dedup
 
-DB_NAME = "SocialAppDB"
-
-def ensure_indexes(client, db_name=None):
-    return create_indexes(select_database(client, db_name))
-
-def seed_database(client, db_name=None, reset=False, confirmation=None):
-    return seed(select_database(client, db_name), reset, confirmation)
 
 def demo_crud(client, db_name=None):
     db = select_database(client, db_name)
@@ -57,22 +48,20 @@ def demo_add_to_set(client, db_name=None):
     return demonstrate_tag_dedup(db, post["_id"])
 
 def main():
-    cli = parser("初始化数据，默认保留已有库")
-    cli.add_argument("--reset", action="store_true")
-    cli.add_argument("--confirm-db")
-    cli.add_argument("--demo", action="store_true", help="额外运行 CRUD 和 #3 演示")
-    args = cli.parse_args()
+    args = parser("在已初始化的库上运行 CRUD 和特色查询演示").parse_args()
     with connect() as client:
-        print(seed_database(client, args.db, args.reset, args.confirm_db))
-        if args.demo:
-            demo_crud(client, args.db)
-            demo_aggregations(client, args.db)
-            checks = [demo_nearby_users(client, args.db),
-                      demo_text_search(client, args.db),
-                      demo_add_to_set(client, args.db)]
-            print("[#3 验收]", checks)
-            if not all(checks):
-                raise SystemExit(1)
+        db = select_database(client, args.db)
+        if not db.posts.find_one({}, {"_id": 1}):
+            raise SystemExit("请先导入数据或运行 08/data/init/01_seed.py")
+        demo_crud(client, args.db)
+        demo_aggregations(client, args.db)
+        checks = [demo_nearby_users(client, args.db),
+                  demo_text_search(client, args.db),
+                  demo_add_to_set(client, args.db)]
+        print("[#3 验收]", checks)
+        if not all(checks):
+            raise SystemExit(1)
+
 
 if __name__ == "__main__":
     main()

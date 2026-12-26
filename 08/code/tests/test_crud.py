@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 后端 CRUD 与聚合自动化测试（unittest）
-运行方式：python -m unittest discover -s tests -v
+运行方式：python -m unittest discover -s 08/code/tests -v
 
 说明：
 - 连接 CI 提供的 MongoDB（localhost:27017，库 SocialAppDB_Test）。
@@ -14,7 +14,7 @@ import unittest
 from datetime import datetime
 
 # 把后端代码目录加入导入路径（08/code/backend）
-BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "08", "code", "backend")
+BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "backend")
 sys.path.insert(0, os.path.abspath(BACKEND_DIR))
 
 from mongo_config import connect, select_database, require_target, TEST_DB

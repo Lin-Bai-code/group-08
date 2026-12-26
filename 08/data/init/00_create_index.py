@@ -1,4 +1,8 @@
 """Create and verify #1 indexes without dropping existing indexes."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "code/backend"))
 from mongo_config import connect, parser, select_database
 from indexes import ensure_indexes, verify_indexes
 

@@ -12,12 +12,18 @@ TAG_POOL = ["探店", "好吃", "小吃", "火锅", "旅行", "风景", "摄影"
 
 def generate_users(fake, n=N_USERS, rng=None):
     rng = rng or random.Random(42)
-    return [{"username": fake.unique.user_name(),
+    users = [{"username": fake.unique.user_name(),
              "age": rng.randint(18, 45), "followers": rng.randint(0, 10000),
              "location": {"type": "Point", "coordinates": [
                  round(rng.uniform(115.8, 116.6), 6),
                  round(rng.uniform(39.7, 40.1), 6)]}}
             for _ in range(n)]
+    # Keep the original RNG sequence for coordinates, posts and search hits.
+    profile = Faker("zh_CN")
+    profile.seed_instance(42)
+    for user in users:
+        user.update(nickname=profile.name(), gender=profile.random_element(("男", "女")))
+    return users
 
 def generate_posts(fake, user_ids, n=N_POSTS, rng=None, food_count=None):
     rng = rng or random.Random(42)

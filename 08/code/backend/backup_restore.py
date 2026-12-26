@@ -56,7 +56,7 @@ def backup_database(db, root):
         # Keep a failed export for diagnostics. It is never a published backup.
         raise
 
-def load_backup(folder):
+def load_backup(folder, expected_source=None):
     folder = Path(folder)
     metadata = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))
     if (metadata.get("schema_version") != 1
@@ -64,6 +64,8 @@ def load_backup(folder):
             or metadata.get("source_database") not in DATABASES
             or set(metadata.get("collections", {})) != set(COLLECTIONS)):
         raise ValueError("不支持的备份清单")
+    if expected_source and metadata["source_database"] != expected_source:
+        raise ValueError("备份来源必须为 " + expected_source)
     data = {}
     for col in COLLECTIONS:
         spec = metadata["collections"][col]
@@ -80,6 +82,8 @@ def load_backup(folder):
         if len({r["_id"] for r in rows}) != len(rows):
             raise ValueError("备份存在重复 _id")
         data[col] = rows
+    if not all(data.values()):
+        raise ValueError("拒绝空集合备份")
     users = {u["_id"] for u in data["users"]}
     for u in data["users"]:
         loc = u.get("location", {})
@@ -107,12 +111,25 @@ def restore_database(db, folder, replace=False, confirmation=None):
     if any(db[c].count_documents({}) for c in COLLECTIONS):
         if not replace or confirmation != RESTORE_DB:
             raise ValueError("恢复库已有数据，需 --replace --confirm-db SocialAppDB_Restore")
+    return _write_and_verify(db, data, clear=replace)
+
+
+def import_database(db, folder):
+    require_target(db.name, DEMO_DB)
+    data = load_backup(folder, expected_source=DEMO_DB)
+    if any(db[c].find_one({}, {"_id": 1}) is not None for c in COLLECTIONS):
+        raise ValueError("正式库已有数据，拒绝导入。请使用隔离恢复库核验备份")
+    return _write_and_verify(db, data, clear=False)
+
+
+def _write_and_verify(db, data, *, clear):
+    if clear:
+        require_target(db.name, RESTORE_DB)
     ensure_indexes(db)
     for col in COLLECTIONS:
-        db[col].delete_many({})
-        if data[col]:
-            db[col].insert_many(data[col])
-    ensure_indexes(db)
+        if clear:
+            db[col].delete_many({})
+        db[col].insert_many(data[col])
     expected = {c: canonical(sorted(data[c], key=lambda r: r["_id"])) for c in COLLECTIONS}
     if snapshot(db) != expected:
         raise RuntimeError("恢复后数据或 BSON 类型不一致")

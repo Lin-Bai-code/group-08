@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 import importlib.util
 import unittest
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "08/code/backend"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from mongo_config import connect, select_database, require_target, TEST_DB
 from data_model import seed_database
 from features import nearby_users, search_posts, demonstrate_tag_dedup, distance_m
@@ -54,17 +54,33 @@ class TestMongodbFeatures(unittest.TestCase):
         self.assertEqual(post, self.db.posts.find_one({"_id": post["_id"]}))
 
     def test_demonstrations_use_test_database(self):
-        path = Path(__file__).resolve().parents[1] / "08/code/backend/01_mongodb_demo.py"
+        path = Path(__file__).resolve().parents[1] / "backend/01_mongodb_demo.py"
         spec = importlib.util.spec_from_file_location("demo", path)
         demo = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(demo)
         for function in (demo.demo_nearby_users, demo.demo_text_search, demo.demo_add_to_set):
             self.assertTrue(function(self.client, TEST_DB))
 
+    def test_legacy_profile(self):
+        row = nearby_users(self.db, limit=1)[0]
+        self.db.users.update_one({"_id": row["_id"]}, {"$unset": {"nickname": "", "gender": ""}})
+        try:
+            old = create_app(self.db).test_client().get("/api/nearby?limit=1").json[0]
+            self.assertEqual(old["nickname"], row["username"])
+            self.assertEqual(old["gender"], "未填写")
+        finally:
+            self.db.users.update_one({"_id": row["_id"]}, {"$set": {
+                "nickname": row["nickname"], "gender": row["gender"]}})
+
     def test_http_integration(self):
         browser = create_app(self.db).test_client()
         self.assertEqual(browser.get("/health").status_code, 200)
-        self.assertEqual(len(browser.get("/api/nearby").json), 10)
+        rows = browser.get("/api/nearby").json
+        self.assertEqual(len(rows), 10)
+        self.assertTrue(all(r["nickname"] and r["gender"] for r in rows))
+        items = browser.get("/api/posts/search").json["items"]
+        self.assertTrue(all(isinstance(r["likes"], int) for r in items))
+        self.assertEqual(items, browser.get("/api/posts/search").json["items"])
         self.assertEqual(browser.get("/api/posts/search").json["total"], 650)
         self.assertEqual(browser.get("/api/nearby?limit=0").status_code, 400)
         self.assertEqual(browser.post("/api/posts/invalid/tags", json={"tag": "x"}).status_code, 400)

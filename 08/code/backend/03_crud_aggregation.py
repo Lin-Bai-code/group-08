@@ -34,24 +34,25 @@ def crud_demo():
     print("插入的文档：")
     pprint(new_user)
 
+    target = {"username": TEST_USERNAME, "_id": result.inserted_id}
     # Read：按 username 精确查询
-    user = users.find_one({"username": TEST_USERNAME})
+    user = users.find_one(target)
     print(f"\n[Read] 按 username={TEST_USERNAME} 查到：")
     pprint(user)
 
     # Update：$set 修改年龄和粉丝数，先记录修改前的值
-    before = users.find_one({"username": TEST_USERNAME})
+    before = users.find_one(target)
     users.update_one(
-        {"username": TEST_USERNAME},
+        target,
         {"$set": {"age": 21, "followers": 100}},
     )
-    after = users.find_one({"username": TEST_USERNAME})
+    after = users.find_one(target)
     print(f"\n[Update] 修改前：age={before['age']}, followers={before['followers']}")
     print(f"[Update] 修改后：age={after['age']}, followers={after['followers']}")
 
     # Delete：删除测试文档并再次查询确认
-    users.delete_one({"username": TEST_USERNAME})
-    deleted = users.find_one({"username": TEST_USERNAME})
+    users.delete_one(target)
+    deleted = users.find_one(target)
     print(f"\n[Delete] 删除后再次查询，结果 = {deleted}（None 表示已删除）")
 
 
