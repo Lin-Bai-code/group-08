@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "source_database": "SocialAppDB",
+  "created_at": "2026-12-26T10:42:44.518372+00:00",
+  "format": "Canonical Extended JSON v2",
+  "collections": {
+    "users": {
+      "file": "users.json",
+      "count": 500,
+      "sha256": "7381959791ef38a131749b7080e4a3daab511d08f668715f2ead6710688ca553"
+    },
+    "posts": {
+      "file": "posts.json",
+      "count": 2000,
+      "sha256": "7181b18c0d44299d0ac458a2b6a38e88105514caebe2cd0cef53d96da2a87c5f"
+    }
+  }
+}
