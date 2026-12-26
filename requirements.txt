@@ -1,3 +1,4 @@
-pymongo>=4.6
-Faker>=18.0
-Flask>=2.2
+pymongo>=4.6,<5
+Faker>=18,<50
+Flask>=3.0,<4
+gunicorn>=23,<26

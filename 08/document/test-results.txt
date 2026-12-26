@@ -1,0 +1,45 @@
+[附近的人] junchang 656.78 m
+[附近的人] chao44 1286.45 m
+[附近的人] leicheng 1775.61 m
+[附近的人] jingzhu 2285.06 m
+[附近的人] vlong 2351.9 m
+[附近的人] xiongjuan 2703.97 m
+[附近的人] juntan 2808.53 m
+[附近的人] fding 3273.99 m
+[附近的人] fsong 3597.54 m
+[附近的人] chao67 4103.3 m
+[帖子搜索] 命中 650 按 textScore 非升序展示
+0.5833333333333334 美食 旅行  不过同时能力最新文件软件日本起来.直接过程根据怎么大家这是游戏起来.上海会员重要责任正在现在经验.安全设备
+0.5714285714285714 美食 跑步  类型来自选择技术.威望不要一下出来.起来一次但是只是你们他们同时.对于网站现在标准发表注册工程.不断大家产
+0.5714285714285714 美食 电影  生产内容发现建设准备一切如此.情况状态虽然什么关系.参加作品简介情况活动自己当前.一下一般要求什么一般加入
+0.5714285714285714 美食 周末  一下您的也是进行.地区数据关于广告美国国家语言.提供的是详细虽然如果类别这是支持.不能具有完成详细项目这个
+0.5714285714285714 美食 游戏  联系游戏制作项目功能直接那个而且.以上游戏北京今天.不断社区应该业务两个生活空间成为.如此位置男人谢谢不要
+0.5714285714285714 美食 音乐  之后单位留言问题她的的人.学生教育拥有这是北京学习之间.如果标题发现起来其中作品都是生活.部门学校提供能够
+0.5714285714285714 美食 音乐  工程运行发展孩子一般基本原因.世界方法来源所有那些的人没有.手机各种过程不同部分.他的之后应该那些资料的人
+0.5714285714285714 美食 音乐  不断一下经济这是网上国内.北京上海已经中国发表那么网上显示.觉得大家文化技术应该查看.更新你的目前你的论坛
+0.5714285714285714 美食 毕业  积分新闻浏览报告电子信息本站.能力服务欢迎所以他的地区.标准怎么日本系列当前欢迎需要一种.是否成为都是起来
+0.5714285714285714 美食 求职  更新注意网络用户密码.产品详细需要研究不会开发发展商品.分析都是自己类型一定加入学习规定.我们类别工具非常
+test_ping (test_crud.TestConnection.test_ping) ... ok
+test_group_count (test_crud.TestPostAggregation.test_group_count) ... ok
+test_hot_posts_sorted (test_crud.TestPostAggregation.test_hot_posts_sorted) ... ok
+test_create_and_read (test_crud.TestUserCRUD.test_create_and_read) ... ok
+test_delete (test_crud.TestUserCRUD.test_delete) ... ok
+test_update (test_crud.TestUserCRUD.test_update) ... ok
+test_backup_restore_roundtrip_and_protection (test_data_lifecycle.TestDataLifecycle.test_backup_restore_roundtrip_and_protection) ... ok
+test_baseline_and_repeated_indexes (test_data_lifecycle.TestDataLifecycle.test_baseline_and_repeated_indexes) ... ok
+test_corrupt_backup_does_not_change_restore (test_data_lifecycle.TestDataLifecycle.test_corrupt_backup_does_not_change_restore) ... ok
+test_manifest_path_is_rejected (test_data_lifecycle.TestDataLifecycle.test_manifest_path_is_rejected) ... ok
+test_preserved_and_explicit_reset (test_data_lifecycle.TestDataLifecycle.test_preserved_and_explicit_reset) ... ok
+test_unknown_database_rejected (test_data_lifecycle.TestDataLifecycle.test_unknown_database_rejected) ... ok
+test_add_to_set_deduplicates (test_mongodb_features.TestMongodbFeatures.test_add_to_set_deduplicates) ... ok
+test_demonstrations_use_test_database (test_mongodb_features.TestMongodbFeatures.test_demonstrations_use_test_database) ... ok
+test_existing_tag_is_preserved (test_mongodb_features.TestMongodbFeatures.test_existing_tag_is_preserved) ... ok
+test_http_integration (test_mongodb_features.TestMongodbFeatures.test_http_integration) ... ok
+test_nearby_invalid_arguments (test_mongodb_features.TestMongodbFeatures.test_nearby_invalid_arguments) ... ok
+test_nearby_users_sorted_by_distance (test_mongodb_features.TestMongodbFeatures.test_nearby_users_sorted_by_distance) ... ok
+test_text_search_hits_and_sorted (test_mongodb_features.TestMongodbFeatures.test_text_search_hits_and_sorted) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 9.666s
+
+OK

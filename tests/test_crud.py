@@ -101,6 +101,7 @@ class TestPostAggregation(unittest.TestCase):
 
     def test_group_count(self):
         pipeline = [
+            {"$match": {"tags": TEST_TAG}},
             {"$group": {"_id": "$author_id", "count": {"$sum": 1}}},
             {"$sort": {"count": -1}},
             {"$limit": 5},
@@ -111,7 +112,7 @@ class TestPostAggregation(unittest.TestCase):
         self.assertEqual(count_by_author[TEST_AUTHOR_ID], 2)
 
     def test_hot_posts_sorted(self):
-        rows = list(posts.find({"likes": {"$gt": 500}}).sort("likes", -1).limit(5))
+        rows = list(posts.find({"tags": TEST_TAG, "likes": {"$gt": 500}}).sort("likes", -1).limit(5))
         self.assertTrue(len(rows) >= 2)
         likes = [r["likes"] for r in rows]
         self.assertEqual(likes, sorted(likes, reverse=True))
