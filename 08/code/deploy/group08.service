@@ -1,0 +1,18 @@
+[Unit]
+Description=group-08 MongoDB social backend
+After=network.target mongod.service
+Requires=mongod.service
+
+[Service]
+Type=simple
+# Replace USER and PROJECT with your Linux account and absolute repository path.
+User=USER
+WorkingDirectory=PROJECT/08/code/backend
+Environment=MONGODB_URI=mongodb://127.0.0.1:27017/
+Environment=MONGODB_DB=SocialAppDB
+ExecStart=PROJECT/.venv/bin/gunicorn --workers 2 --bind 0.0.0.0:5002 app:create_app()
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
