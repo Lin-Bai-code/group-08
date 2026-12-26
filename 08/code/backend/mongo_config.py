@@ -1,26 +1,41 @@
-"""
-MongoDB连接配置
-"""
+"""MongoDB configuration. URI credentials belong in the environment."""
+import argparse
+import os
 from pymongo import MongoClient
 
-# 本地MongoDB默认地址
-client = MongoClient('mongodb://localhost:27017/')
+DEMO_DB = "SocialAppDB"
+TEST_DB = "SocialAppDB_Test"
+RESTORE_DB = "SocialAppDB_Restore"
+DATABASES = (DEMO_DB, TEST_DB, RESTORE_DB)
 
-# 选择数据库
-db = client['SocialAppDB']
+def validate_database(name):
+    if name not in DATABASES:
+        raise ValueError("数据库必须为 " + ", ".join(DATABASES))
+    return name
 
-# 集合（相当于SQL的表）
-users = db['users']
-posts = db['posts']
+def connect():
+    return MongoClient(os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017/"),
+                       serverSelectionTimeoutMS=5000)
 
-def test_connection():
-    try:
-        client.admin.command('ping')
-        print("✅ MongoDB连接成功！")
-        print(f"数据库: {db.name}")
-        print(f"集合: {users.name}, {posts.name}")
-    except Exception as e:
-        print(f"❌ 连接失败: {e}")
+def select_database(client, name=None):
+    return client[validate_database(name if name is not None else
+                                   os.getenv("MONGODB_DB", DEMO_DB))]
+
+def require_target(name, expected):
+    if name != expected:
+        raise ValueError("此操作只允许目标库 " + expected)
+
+def parser(description):
+    result = argparse.ArgumentParser(description=description)
+    result.add_argument("--db", choices=DATABASES,
+                        default=os.getenv("MONGODB_DB", DEMO_DB))
+    return result
+
+# Compatibility for the existing #2 backend. Tests choose their DB explicitly.
+client = connect()
+db = select_database(client)
+users, posts = db.users, db.posts
 
 if __name__ == "__main__":
-    test_connection()
+    print(client.admin.command("ping"))
+    print("database:", db.name)
