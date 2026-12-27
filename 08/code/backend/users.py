@@ -27,6 +27,9 @@ def create_user(db, payload):
     name = text(payload["username"], "username", 80).strip()
     profile = _profile({k: payload[k] for k in EDITABLE if k in payload})
     lng, lat, _ = coordinates(payload["longitude"], payload["latitude"])
+    # Empty databases can be initialized for V2; nonempty legacy data requires migration.
+    from indexes import configure_indexes
+    configure_indexes(db, 2, replace=not any(db[c].find_one({}, {"_id": 1}) for c in ("users", "posts")))
     # Database uniqueness covers concurrent creation, including inactive users.
     try:
         db.users.create_index("username", unique=True)

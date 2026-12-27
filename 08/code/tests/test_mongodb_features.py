@@ -84,11 +84,12 @@ class TestMongodbFeatures(unittest.TestCase):
         self.assertEqual(browser.get("/api/posts/search").json["total"], 650)
         self.assertEqual(browser.get("/api/nearby?limit=0").status_code, 400)
         self.assertEqual(browser.post("/api/posts/invalid/tags", json={"tag": "x"}).status_code, 400)
-        ident = self.db.posts.insert_one({"content": "测试", "tags": []}).inserted_id
+        actor = self.db.users.find_one()["_id"]
+        ident = self.db.posts.insert_one({"content": "测试", "tags": [], "author_id": actor}).inserted_id
         try:
             url = f"/api/posts/{ident}/tags"
-            self.assertEqual(browser.post(url, json={"tag": "x"}).json["modified"], 1)
-            self.assertEqual(browser.post(url, json={"tag": "x"}).json["modified"], 0)
+            self.assertEqual(browser.post(url, json={"tag": "x", "operator_id": str(actor)}).json["modified"], 1)
+            self.assertEqual(browser.post(url, json={"tag": "x", "operator_id": str(actor)}).json["modified"], 0)
             self.assertEqual(browser.post(url, json=[]).status_code, 400)
         finally:
             self.db.posts.delete_one({"_id": ident})

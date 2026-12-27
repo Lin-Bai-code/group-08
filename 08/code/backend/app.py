@@ -4,7 +4,7 @@ from bson.errors import InvalidId
 from flask import Flask, jsonify, request
 from pymongo.errors import PyMongoError
 from mongo_config import connect, select_database
-from features import nearby_users, search_posts, add_tag
+from features import nearby_users, search_posts, add_tag, remove_tag
 from errors import BusinessError
 from presentation import public
 import users
@@ -101,16 +101,18 @@ def create_app(database=None):
 
     @app.get("/api/posts/search")
     def search():
-        return jsonify(public(search_posts(db, request.args.get("q", "美食"),
-                                    int(request.args.get("limit", 10)))))
+        keyword = request.args.get("q") if "tag" in request.args or "q" in request.args else "美食"
+        return jsonify(public(search_posts(db, keyword, int(request.args.get("limit", 10)),
+            request.args.get("tag"), int(request.args.get("page", 1)))))
 
-    @app.post("/api/posts/<post_id>/tags")
+    @app.route("/api/posts/<post_id>/tags", methods=["POST", "DELETE"])
     def tag(post_id):
         body = request.get_json(silent=True)
-        if not isinstance(body, dict):
-            raise ValueError("需要 JSON 对象")
-        result = add_tag(db, post_id, body.get("tag"))
-        return jsonify(public(result)), 200 if result["matched"] else 404
+        fields(body, ("operator_id", "tag", "tags"), ("operator_id",))
+        if ("tag" in body) == ("tags" in body):
+            raise ValueError("需提供 tag 或 tags 其中一项")
+        operation = add_tag if request.method == "POST" else remove_tag
+        return jsonify(public(operation(db, post_id, body.get("tag", body.get("tags")), body["operator_id"])))
 
     @app.errorhandler(BusinessError)
     def business_error(error):

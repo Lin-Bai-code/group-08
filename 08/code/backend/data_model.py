@@ -54,7 +54,8 @@ def seed_database(db, reset=False, confirmation=None, model_version=1):
     if reset and confirmation != db.name:
         raise ValueError("重置必须用 --confirm-db 明确确认目标库名称")
     # Check index conflicts before any document deletion.
-    ensure_indexes(db)
+    from indexes import configure_indexes
+    configure_indexes(db, 1, replace=reset or not any(counts.values()))
     if reset:
         db.users.delete_many({})
         db.posts.delete_many({})
@@ -69,6 +70,7 @@ def seed_database(db, reset=False, confirmation=None, model_version=1):
         with tempfile.TemporaryDirectory() as directory:
             migrate_database(db, Path(directory) / "seed-migration.json",
                              apply=True, confirmation=db.name)
+    configure_indexes(db, model_version, replace=model_version == 2)
     hits = db.posts.count_documents({"$text": {"$search": "美食"}})
     if hits != FOOD_POSTS:
         raise RuntimeError(f"实际全文命中为 {hits}，期望 {FOOD_POSTS}")

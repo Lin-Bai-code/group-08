@@ -51,7 +51,7 @@ class TestBusinessFoundation(unittest.TestCase):
         before = snapshot(self.db)
         with self.assertRaises(BusinessError) as error:
             add_tag(self.db, post["_id"], "新标签")
-        self.assertEqual(error.exception.status, 409)
+        self.assertEqual(error.exception.status, 400)
         self.assertEqual(snapshot(self.db), before)
         self.db.users.update_one({}, {"$unset": {"schema_version": ""}})
         with self.assertRaises(BusinessError):

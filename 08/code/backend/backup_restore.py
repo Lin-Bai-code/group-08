@@ -116,7 +116,8 @@ def import_database(db, folder):
 def _write_and_verify(db, data, *, clear):
     if clear:
         require_target(db.name, RESTORE_DB)
-    ensure_indexes(db)
+    from indexes import configure_indexes
+    configure_indexes(db, model_version(data), replace=True)
     for col in COLLECTIONS:
         if clear:
             db[col].delete_many({})

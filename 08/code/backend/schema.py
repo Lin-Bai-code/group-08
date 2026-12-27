@@ -5,7 +5,7 @@ from bson import ObjectId
 
 
 def render_content(body, tags):
-    return (" ".join(tags) + "  " if tags else "") + body
+    return (" ".join(sorted(tags)) + "  " if tags else "") + body
 
 
 def model_version(data):

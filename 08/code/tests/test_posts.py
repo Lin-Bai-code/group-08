@@ -35,7 +35,7 @@ class TestPosts(unittest.TestCase):
         self.post = create_post(self.db, self.a, {"title": "标题", "body": "纯正文", "tags": ["美食", " 美食 ", "摄影"]})
 
     def test_crud_and_content(self):
-        self.assertEqual(self.post["content"], "美食 摄影  纯正文")
+        self.assertEqual(self.post["content"], "摄影 美食  纯正文")
         self.assertNotIn("liked_by", self.post)
         before = self.db.posts.find_one({"_id": self.post["_id"]})
         changed = update_post(self.db, self.post["_id"], self.a,
