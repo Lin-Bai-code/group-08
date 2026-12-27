@@ -16,7 +16,7 @@ def nearby_users(db, longitude=CENTER[0], latitude=CENTER[1], radius=5000, limit
     longitude, latitude, radius = coordinates(longitude, latitude, radius)
     integer(limit, "limit", 1, 100)
     center = [longitude, latitude]
-    rows = list(db.users.find({"location": {"$near": {
+    rows = list(db.users.find({"status": {"$ne": "inactive"}, "location": {"$near": {
         "$geometry": {"type": "Point", "coordinates": center},
         "$maxDistance": radius}}}, {key: 1 for key in (
             "_id", "username", "nickname", "gender", "age", "followers", "location", "status", "bio")}).limit(limit))

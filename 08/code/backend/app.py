@@ -7,6 +7,8 @@ from mongo_config import connect, select_database
 from features import nearby_users, search_posts, add_tag
 from errors import BusinessError
 from presentation import public
+import users
+from validators import fields
 
 def create_app(database=None):
     app = Flask(__name__)
@@ -23,6 +25,34 @@ def create_app(database=None):
     def health():
         db.client.admin.command("ping")
         return jsonify(ok=True, database=db.name)
+
+    @app.post("/api/users")
+    def create_user():
+        return jsonify(public(users.create_user(db, request.get_json(silent=True)))), 201
+
+    @app.get("/api/users")
+    def list_users():
+        return jsonify(public(users.list_users(db, int(request.args.get("page", 1)),
+            int(request.args.get("limit", 10)), request.args.get("username"))))
+
+    @app.get("/api/users/<user_id>")
+    def get_user(user_id):
+        return jsonify(public(users.get_user(db, user_id)))
+
+    @app.patch("/api/users/<user_id>")
+    def update_user(user_id):
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id", *users.EDITABLE), ("operator_id",))
+        return jsonify(public(users.update_user(db, user_id, body["operator_id"],
+            {k: v for k, v in body.items() if k != "operator_id"})))
+
+    @app.patch("/api/users/<user_id>/location")
+    def update_location(user_id):
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id", "longitude", "latitude"),
+               ("operator_id", "longitude", "latitude"))
+        return jsonify(public(users.update_location(db, user_id, body["operator_id"],
+            body["longitude"], body["latitude"])))
 
     @app.get("/api/nearby")
     def nearby():

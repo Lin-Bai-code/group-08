@@ -56,6 +56,11 @@ class TestMigration(unittest.TestCase):
             migrate_database(self.db)
         self.assertEqual(snapshot(self.db), before)
         self.db.posts.update_one({"_id": post["_id"]}, {"$set": {"content": post["content"]}})
+        # A damaged legacy fixture predates the V2 username uniqueness rule.
+        # Remove only this disposable test database's index to construct it.
+        for name, spec in self.db.users.index_information().items():
+            if list(spec["key"]) == [("username", 1)] and spec.get("unique"):
+                self.db.users.drop_index(name)
         user = self.db.users.find_one()
         second = self.db.users.find_one({"_id": {"$ne": user["_id"]}})
         self.db.users.update_one({"_id": second["_id"]}, {"$set": {"username": user["username"]}})

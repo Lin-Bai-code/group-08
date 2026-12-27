@@ -7,10 +7,11 @@
 说明：CRUD 使用独立测试文档，演示结束后删除，不污染 users / posts 真实数据。
 """
 from datetime import datetime
+from uuid import uuid4
 from pprint import pprint
 from mongo_config import db, users, posts
 
-TEST_USERNAME = "crud_test"
+TEST_USERNAME = "crud_test_" + uuid4().hex
 
 
 def crud_demo():
