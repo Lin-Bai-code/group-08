@@ -10,6 +10,7 @@ from bson import ObjectId, json_util
 from indexes import ensure_indexes
 from mongo_config import DEMO_DB, RESTORE_DB, require_target, validate_database, DATABASES
 from checks import check_database
+from schema import model_version, validate_documents
 
 COLLECTIONS = ("users", "posts")
 OPTIONS = json_util.CANONICAL_JSON_OPTIONS
@@ -25,7 +26,7 @@ def snapshot(db):
 def backup_database(db, root):
     validate_database(db.name)
     report = check_database(db)
-    if not report["ok"] or not report["users"] or not report["posts"]:
+    if not report["ok"] or not report["users"]:
         raise ValueError("源数据库为空或模型/索引检查失败")
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -38,7 +39,8 @@ def backup_database(db, root):
         first = snapshot(db)
         if first != snapshot(db):
             raise RuntimeError("导出期间数据发生变化，请暂停写入后重试")
-        metadata = {"schema_version": 1, "source_database": db.name,
+        metadata = {"schema_version": 1 if report["model_version"] == 1 else 2,
+                    "model_version": report["model_version"], "source_database": db.name,
                     "created_at": datetime.now(timezone.utc).isoformat(),
                     "format": "Canonical Extended JSON v2", "collections": {}}
         for col, body in first.items():
@@ -59,7 +61,7 @@ def backup_database(db, root):
 def load_backup(folder, expected_source=None):
     folder = Path(folder)
     metadata = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))
-    if (metadata.get("schema_version") != 1
+    if (metadata.get("schema_version") not in (1, 2)
             or metadata.get("format") != "Canonical Extended JSON v2"
             or metadata.get("source_database") not in DATABASES
             or set(metadata.get("collections", {})) != set(COLLECTIONS)):
@@ -82,27 +84,16 @@ def load_backup(folder, expected_source=None):
         if len({r["_id"] for r in rows}) != len(rows):
             raise ValueError("备份存在重复 _id")
         data[col] = rows
-    if not all(data.values()):
-        raise ValueError("拒绝空集合备份")
-    users = {u["_id"] for u in data["users"]}
-    for u in data["users"]:
-        loc = u.get("location", {})
-        xy = loc.get("coordinates", [])
-        if (not isinstance(u.get("username"), str) or not isinstance(u.get("age"), int)
-                or not isinstance(u.get("followers"), int)
-                or loc.get("type") != "Point" or len(xy) != 2
-                or not all(isinstance(n, (int, float)) for n in xy)
-                or not (-180 <= xy[0] <= 180 and -90 <= xy[1] <= 90)):
-            raise ValueError("备份用户模型不合法")
-    for p in data["posts"]:
-        if (p.get("author_id") not in users
-                or not isinstance(p.get("author_id"), ObjectId)
-                or not isinstance(p.get("created_at"), datetime)
-                or not isinstance(p.get("content"), str)
-                or not isinstance(p.get("likes"), int)
-                or not isinstance(p.get("tags"), list)
-                or not all(isinstance(t, str) for t in p["tags"])):
-            raise ValueError("备份帖子类型或作者引用不合法")
+    if not data["users"]:
+        raise ValueError("拒绝空用户集合备份")
+    if metadata["schema_version"] == 2 and metadata.get("model_version") != 2:
+        raise ValueError("V2 清单必须声明 model_version=2")
+    version = metadata.get("model_version", 1)
+    if metadata["schema_version"] == 1 and version != 1:
+        raise ValueError("V1 清单不允许 V2 模型")
+    errors = validate_documents(data, version)
+    if errors:
+        raise ValueError("; ".join(errors))
     return data
 
 def restore_database(db, folder, replace=False, confirmation=None):
@@ -129,11 +120,12 @@ def _write_and_verify(db, data, *, clear):
     for col in COLLECTIONS:
         if clear:
             db[col].delete_many({})
-        db[col].insert_many(data[col])
+        if data[col]:
+            db[col].insert_many(data[col])
     expected = {c: canonical(sorted(data[c], key=lambda r: r["_id"])) for c in COLLECTIONS}
     if snapshot(db) != expected:
         raise RuntimeError("恢复后数据或 BSON 类型不一致")
     report = check_database(db)
-    if not report["ok"]:
+    if not report["ok"] or not report["users"]:
         raise RuntimeError(str(report))
     return report

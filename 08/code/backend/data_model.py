@@ -44,8 +44,10 @@ def generate_posts(fake, user_ids, n=N_POSTS, rng=None, food_count=None):
                           seconds=rng.randint(0, 330*86400))})
     return posts
 
-def seed_database(db, reset=False, confirmation=None):
+def seed_database(db, reset=False, confirmation=None, model_version=1):
     validate_database(db.name)
+    if model_version not in (1, 2):
+        raise ValueError("模型版本必须为 1 或 2")
     counts = {c: db[c].count_documents({}) for c in ("users", "posts")}
     if any(counts.values()) and not reset:
         return {"status": "preserved", "counts": counts}
@@ -60,6 +62,13 @@ def seed_database(db, reset=False, confirmation=None):
     fake.seed_instance(42)
     ids = db.users.insert_many(generate_users(fake, rng=rng)).inserted_ids
     db.posts.insert_many(generate_posts(fake, ids, rng=rng))
+    if model_version == 2:
+        from migration import migrate_database
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            migrate_database(db, Path(directory) / "seed-migration.json",
+                             apply=True, confirmation=db.name)
     hits = db.posts.count_documents({"$text": {"$search": "美食"}})
     if hits != FOOD_POSTS:
         raise RuntimeError(f"实际全文命中为 {hits}，期望 {FOOD_POSTS}")

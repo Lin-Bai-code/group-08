@@ -10,6 +10,7 @@ if __name__ == "__main__":
     cli = parser("生成模拟数据，已有数据默认保留")
     cli.add_argument("--reset", action="store_true")
     cli.add_argument("--confirm-db")
+    cli.add_argument("--model-version", type=int, choices=(1, 2), default=1)
     args = cli.parse_args()
     with connect() as client:
-        print(seed_database(select_database(client, args.db), args.reset, args.confirm_db))
+        print(seed_database(select_database(client, args.db), args.reset, args.confirm_db, args.model_version))
