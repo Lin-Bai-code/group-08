@@ -1,54 +1,123 @@
-# HTTP API
+# HTTP API 与业务约定
 
-Windows 和 Linux 本机均使用 `http://127.0.0.1:5002`。Flask 返回 JSON，ObjectId 对外为 24 位十六进制字符串。本机课程联调服务没有身份认证，请勿公开到公网。实现见 [app.py](../code/backend/app.py) 和 [features.py](../code/backend/features.py)。
+后端在 Ubuntu，Windows 通过 NAT 访问 `http://127.0.0.1:5002`；Ubuntu 本机也使用该地址。实现入口为 [app.py](../code/backend/app.py)，实际路由可用 `GET /` 核对。ObjectId 对外是 24 位十六进制字符串；时间为 UTC ISO 8601 字符串（尾部 `Z`）。请求体必须为 JSON 对象，写请求带 `Content-Type: application/json`，未知字段会拒绝。
 
-| 方法及路径 | 返回 |
-| --- | --- |
-| GET / | service、frontend_issue、endpoints |
-| GET /health | MongoDB ping 成功时返回 `{"database":"SocialAppDB","ok":true}` |
-| GET /api/nearby | 按距离升序的用户数组 |
-| GET /api/posts/search | 命中总数与帖子列表 |
-| POST /api/posts/&lt;id&gt;/tags | 追加一个标签，重复提交自动去重 |
+## 身份、权限与停用时点
 
-## 附近的人
+课程服务使用显式 `operator_id`，没有密码登录、会话或令牌验证。它表示本次操作选择的用户，不能作为真实身份认证；仅用于本机课程联调。前端从用户列表选择当前用户并保留 `_id`，写请求每次传入，不能传用户名代替。创建用户无需 operator_id；其他公开写接口均要求有效操作者。
 
-[默认请求](http://127.0.0.1:5002/api/nearby?longitude=116.4074&latitude=39.9042&radius=5000&limit=10) 使用 GeoJSON 的经度、纬度顺序和 $near。参数均可省略。
+- 修改资料和坐标只允许本人；发布帖子根据 operator_id 设置 author_id，客户端不能指定作者。
+- 编辑、物理删除、增删标签仅允许帖子作者；点赞和取消允许任意正常用户（也可给自己点赞），取消只移除自己的新增赞。
+- 用户停用/恢复只有受信任 Linux 本地命令，见[恢复与管理指南](数据库恢复指引.md)。HTTP 不提供删除用户或设置 status 的接口。停用保留历史帖子、点赞集合和用户名占用。
+- 每次写操作读取操作者状态。已停用后才完成状态校验的请求返回 403；在停用前已通过状态校验的在途请求可能继续成功。这是明确的并发时点约定，不能把“停用命令返回”视为撤销全部在途请求。发帖、编辑、点赞、标签两种时序已有同步信号测试。
+- 用户列表和附近列表排除 inactive。直接读取停用用户返回 `_id`、`nickname: 已停用用户`、`status: inactive`；其历史帖子仍可公开，作者摘要也脱敏为该形式。帖子列表批量获取作者摘要，不附作者精确位置、电话、liked_by、base_likes 等内部字段。
 
-| 参数 | 默认 | 范围 |
+用户创建、资料/坐标更新、帖子 CRUD 和点赞要求 V2 库；非空 V1 库需先显式迁移，返回 409 提示。标签功能兼容可识别前缀的 V1 数据，但接入新业务应统一使用 V2。
+
+## 路由总表
+
+| 方法与路径 | 参数/JSON 实参 | 成功结果 |
 | --- | --- | --- |
-| longitude | 116.4074 | -180 到 180 |
-| latitude | 39.9042 | -90 到 90 |
-| radius | 5000 | 0 到 100000 米 |
-| limit | 10 | 整数 1 到 100 |
+| GET `/` | 无 | service、frontend_issue、完整 endpoints |
+| GET `/health` | 无 | `{"database":"SocialAppDB","ok":true}`，MongoDB ping |
+| POST `/api/users` | username、longitude、latitude 必填；nickname、gender、age、bio 可选 | 201，公开用户 |
+| GET `/api/users` | page=1、limit=10、username 可选（精确匹配） | 200，total、items |
+| GET `/api/users/<user_id>` | 路径 ID | 200，公开用户或停用占位 |
+| PATCH `/api/users/<user_id>` | operator_id 必填；nickname、gender、age、bio 至少一项 | 200，更新后公开用户 |
+| PATCH `/api/users/<user_id>/location` | operator_id、longitude、latitude 必填 | 200，更新后公开用户 |
+| GET `/api/nearby` | longitude、latitude、radius、limit（默认见下） | 200，距离升序的用户数组 |
+| POST `/api/posts` | operator_id、body 必填；title、tags 可选 | 201，公开帖子与 author |
+| GET `/api/posts` | page=1、limit=10、author_id 可选 | 200，total、items |
+| GET `/api/posts/<post_id>` | 路径 ID | 200，公开帖子与 author |
+| PATCH `/api/posts/<post_id>` | operator_id、revision 必填；title、body、tags 至少一项 | 200，更新后帖子 |
+| DELETE `/api/posts/<post_id>` | operator_id 必填 | 200，`{"deleted":1,"post_id":"…"}` |
+| POST `/api/posts/<post_id>/likes` | operator_id 必填 | 200，post_id、likes、modified、liked |
+| DELETE `/api/posts/<post_id>/likes` | operator_id 必填 | 同上，liked=false |
+| GET `/api/posts/search` | q、tag、page=1、limit=10 | 200，total、items；全文时含 score |
+| POST `/api/posts/<post_id>/tags` | operator_id 必填；tag 或 tags 二选一 | 200，matched、modified、tags |
+| DELETE `/api/posts/<post_id>/tags` | 同上 | 200，删除后的 matched、modified、tags |
+| GET `/api/stats/nearby-tags` | longitude、latitude、radius、limit | 200，区域元数据、计数和 topics |
+| GET `/api/stats/top-authors` | limit=5 | 200，`[{"_id":"作者ID","count":发帖数}]` |
+| GET `/api/stats/hot-posts` | limit=5 | 200，likes>500 的公开帖子数组 |
 
-数组元素包含 _id、username、nickname、gender、age、followers、location 和 distance_m。距离为球面估算值，单位米。旧数据用 username 作为昵称，缺失性别显示“未填写”。范围内无人返回空数组。
+所有路径 `<user_id>` / `<post_id>` 替换为实际 ObjectId，不能使用用户名。DELETE 接口同样通过 JSON 请求体携带 operator_id。
 
-## 帖子搜索
+## 字段、校验与分页
 
-[搜索美食](http://127.0.0.1:5002/api/posts/search?q=美食&limit=10) 的 q 默认为美食，长度 1 至 100 个字符，不可全为空白。limit 与附近的人相同。total 是全部命中数，items 为截取的结果，每项含 _id、author_id、content、likes、tags、score。按 textScore 降序，同分按 _id 升序。基准库 total 为 650，默认返回 10 项。无匹配返回 `{"total":0,"items":[]}`。
-
-检索对象为 content，生成数据时已将标签以空格分隔写入正文开头。文本搜索按词匹配，不能保证任意中文子串都有结果。
-
-## 追加标签
-
-请求头 `Content-Type: application/json`，请求体 `{"tag":"旅行"}`。tag 必须为非空白字符串，最长 50 字符。接口仅更新 tags 数组，追加标签不会改写正文。默认服务会写正式库，推荐在 Linux 仓库根目录准备单独的测试服务。
-
-```bash
-source .venv/bin/activate
-python 08/data/init/01_seed.py --db SocialAppDB_Test
-MONGODB_DB=SocialAppDB_Test WEB_HOST=127.0.0.1 WEB_PORT=5012 python 08/code/backend/app.py
-```
-
-在另一个 Ubuntu 终端执行下列命令。重复执行 curl 检查去重。结束后回到服务终端按 Ctrl+C。
-
-```bash
-ID=$(curl -fsS http://127.0.0.1:5012/api/posts/search | python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["_id"])')
-curl -sS -X POST "http://127.0.0.1:5012/api/posts/$ID/tags" -H 'Content-Type: application/json' -d '{"tag":"联调测试"}'
-```
-
-| 状态 | 含义 |
+| 字段 | 约束、默认或含义 |
 | --- | --- |
-| 200 | 新增标签返回 matched=1、modified=1 和更新后 tags，重复时 modified=0 |
-| 400 | 参数越界、ID 格式错误、请求体或标签无效，返回 error |
-| 404 | ID 格式正确但帖子不存在，matched=0、modified=0、tags=null |
-| 503 | MongoDB 请求失败，返回 error，检查服务日志 |
+| username | 非空字符串，最长 80；创建时去首尾空格，全库唯一，停用也占用；创建后不能改 |
+| nickname、gender | 非空字符串，各最长 80；默认分别为 username、“未填写”；gender 为自由文本 |
+| age | JSON 整数 0–150，默认 18；布尔值不当整数 |
+| bio | 字符串最长 1000，允许空串，默认空；迁移历史用户可能没有此字段 |
+| longitude / latitude | 有限数值，经度 -180–180、纬度 -90–90；GeoJSON 顺序 `[longitude, latitude]` |
+| radius | 有限数值，0–100000 米，默认 5000；仅地理查询用 |
+| page | 整数 1–100000，默认 1；用于用户列表、帖子列表、搜索 |
+| limit | 整数 1–100；列表/搜索/地理默认 10；两个排行默认 5 |
+| title | 字符串 0–200，默认空 |
+| body | 非空白字符串 1–10000，发布必填 |
+| tags | 最多 10 项的字符串数组；每项去首尾空格后非空，每项原输入最长 50；自动去重，默认 [] |
+| tag | 单个字符串，最长 50，非空白；搜索时精确匹配；标签写入可用 tags 数组批量传入 |
+| q | 非空白字符串，最长 100；行为见搜索说明 |
+| revision | JSON 整数 0–9223372036854775806；用最近详情响应的值提交编辑 |
+| likes | 服务器维护的总赞数，`base_likes + len(liked_by)`；不接受客户端指定 |
+| content | 服务器维护的检索内容，排序后的空格分隔标签 + 两个空格 + body；显示优先使用 title/body |
+
+用户列表按 `_id` 升序。帖子列表按 `created_at` 降序、再 `_id` 降序；author_id 为精确作者筛选。返回 `{"total":总命中数,"items":[…]}`，total 不随分页改变。超出末页返回空 items，页码越界返回 400。分页基于 skip/limit，不是快照；并发发布/删除可能使前后页发生移动，刷新时重新取页。
+
+用户公开字段为 `_id, username, nickname, gender, age, followers, location, distance_m, status, bio` 中实际存在者。帖子公开字段为 `_id, author_id, title, body, content, tags, likes, created_at, updated_at, revision, score` 中实际存在者，详情/列表/搜索另有 author 摘要。V1 兼容响应可能没有 title/body/revision；不要在未迁移 V1 上假定这些字段存在。
+
+编辑必须使用最近 revision。正文编辑和实际增删标签都会增加 revision；相同标签重复操作 modified=0 不增加。点赞不增加内容 revision，避免覆盖并发编辑。409 后先重新 GET 展示最新内容，再由用户决定重新提交；不要无限自动覆盖。
+
+## 三项 MongoDB 特色与热门话题
+
+**附近的人 `$near` + 2dsphere**：[默认示例](http://127.0.0.1:5002/api/nearby?longitude=116.4074&latitude=39.9042&radius=5000&limit=10)。默认中心 `(116.4074,39.9042)`，查 5 公里内最近 10 人。返回数组，保留数据库距离顺序；distance_m 是按球面公式估算的米数。radius=0 只可能命中中心位置，没有结果返回 []。地图坐标为模拟数据，不代表真实用户定位。
+
+**加权全文 `$text` / textScore**：[美食](http://127.0.0.1:5002/api/posts/search?q=美食&limit=10)、[精确火锅标签](http://127.0.0.1:5002/api/posts/search?tag=火锅)、[美食且火锅](http://127.0.0.1:5002/api/posts/search?q=美食&tag=火锅&page=1&limit=10)。无 q、无 tag 时默认 q=美食；仅有 tag 时不自动附加美食。传入 `q=` 是非法空白关键词，不能用它表示省略 q。
+
+V2 的 `posts_weighted_text` 权重为 title:10、tags:5、content:1，精确标签另有 tags_1 索引。q 和 tag 同时存在取交集。全文按 textScore 降序、同分 `_id` 升序；纯标签按 created_at 降序、同时间 `_id` 降序。score 是文本相关度而非点赞，不能将字段权重直接当最终分数比例。MongoDB 原生英文默认分词配合空格标签前缀，不是任意中文子串搜索；连写中文、词边界、停用词等会影响命中。
+
+**数组去重 `$addToSet`**：POST 标签使用 `$addToSet/$each`，DELETE 使用 `$pull`；同一条条件更新同步 content、updated_at 和 revision。新增标签立即进入精确标签筛选及全文索引；删除标签也会移除检索前缀，但正文/标题若仍有该词，全文仍可能命中。tags 是唯一标签集合，不存在同一标签重复计数。
+
+请求示意：`{"operator_id":"实际作者ID","tag":"摄影"}` 或 `{"operator_id":"实际作者ID","tags":["摄影","旅行"]}`；tag 与 tags 只能提供一个。首次变更 `matched=1, modified=1`，重复追加/重复删除 `modified=0`；找不到帖子返回 404，非作者返回 403。演示写操作使用隔离入口，不向默认正式服务发送示例写入。
+
+**附近作者热门话题**：[5 公里统计](http://127.0.0.1:5002/api/stats/nearby-tags?longitude=116.4074&latitude=39.9042&radius=5000&limit=10)。第一阶段 `$geoNear` 查半径内全部正常用户，再 `$lookup` 关联他们的全部历史帖子，`$facet` 同时统计用户、帖子和标签。这里 limit 只限制最终话题条数，不能将候选作者截为附近列表的 10 人。
+
+响应含 longitude、latitude、radius_m、user_count、post_count、topics（tag、post_count）、`location_basis: author_current_location`、`time_range: all_history`。按包含该标签的帖子数降序、同数标签名升序。每帖每标签计一次，一帖多标签可给多个话题计数。无候选人或帖子时对应计数为 0、topics=[]。这是“作者当前位置附近的历史话题”，帖子没有发帖地点；没有时段筛选，也不表示实时趋势或附近发布地点。作者移动后历史帖子会随作者进入/离开区域。
+
+发帖榜统计全部帖子，按 count 降序、作者 ID 升序；热门帖筛选严格 `likes > 500`，按 likes 降序、ID 升序，均保留停用作者的公开历史。
+
+## 点赞与历史热度
+
+迁移将原 likes 保留为 base_likes，并置 liked_by=[]；历史赞没有可追溯身份，任何人均不能撤回基数。POST 同一用户第一次新增 `modified=1, liked=true`，再次 POST `modified=0` 且 likes 不变。DELETE 已赞时 `modified=1, liked=false`，再次 DELETE `modified=0`；总数不会减到基数以下。一次条件文档更新同时维护点赞集合与总数，并发不同用户点赞仍各计一次。liked_by 不对外暴露；当前用户是否点赞以写操作响应 liked 为准，详情并未提供个人点赞状态字段。
+
+## 错误与只读联调
+
+| 状态 | 含义与前端处理 |
+| --- | --- |
+| 200 / 201 | 查询或修改成功 / 创建成功 |
+| 400 | JSON 非对象、缺字段、多字段、参数/ID/类型/范围错误；展示 error |
+| 403 | 非本人、非作者或操作者已停用；禁止提交 |
+| 404 | 用户、帖子或操作者不存在 |
+| 409 | 用户名重复、修订冲突、未完成 V2 迁移、无法识别旧前缀等；按 error 重新读取或处理 |
+| 503 | MongoDB 异常，返回通用 error；检查 Linux 日志 |
+
+业务错误通常含 `{"error":"说明","code":"INVALID_ARGUMENT|FORBIDDEN|NOT_FOUND|CONFLICT"}`，普通 ValueError/InvalidId 只有 error，数据库错误也只有 error；前端不能要求所有错误一定有 code。HTTP 方法不支持等 Flask 默认错误可能不是 JSON，需防守处理响应 Content-Type。
+
+Windows PowerShell 只读验收：
+
+```powershell
+$base = 'http://127.0.0.1:5002'
+Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/"
+Invoke-RestMethod "$base/api/users?page=1&limit=3"
+Invoke-RestMethod "$base/api/posts?page=1&limit=3"
+$q = [uri]::EscapeDataString('美食')
+$tag = [uri]::EscapeDataString('火锅')
+Invoke-RestMethod "$base/api/posts/search?q=$q&tag=$tag&page=1&limit=3"
+Invoke-RestMethod "$base/api/stats/nearby-tags?radius=5000&limit=10"
+Invoke-RestMethod "$base/api/stats/top-authors?limit=5"
+Invoke-RestMethod "$base/api/stats/hot-posts?limit=5"
+```
+
+V2 交付模拟数据初始为 500 用户、2000 帖子、美食 650、叠加火锅 83；后续正常业务会改变计数。需要实际写入和错误/越权演示，在 Linux 仓库根目录运行 `python 08/code/tests/run_isolated.py --demo business`；该入口拥有独立临时进程并在结束后核对文档快照。完整测试运行 `python 08/code/tests/run_isolated.py`。
