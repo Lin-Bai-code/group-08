@@ -9,6 +9,7 @@ from errors import BusinessError
 from presentation import public
 import users
 import posts
+from analytics import nearby_topics
 from validators import fields
 
 def create_app(database=None):
@@ -61,6 +62,13 @@ def create_app(database=None):
             request.args.get("latitude", 39.9042), request.args.get("radius", 5000),
             int(request.args.get("limit", 10)))
         return jsonify(public(rows))
+
+    @app.get("/api/stats/nearby-tags")
+    def nearby_tags():
+        result = nearby_topics(db, request.args.get("longitude", 116.4074),
+            request.args.get("latitude", 39.9042), request.args.get("radius", 5000),
+            int(request.args.get("limit", 10)))
+        return jsonify(result)
 
     @app.post("/api/posts")
     def create_post():
