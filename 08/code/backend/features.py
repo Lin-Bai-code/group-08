@@ -1,6 +1,9 @@
 """The #3 queries shared by demonstrations, HTTP handlers and tests."""
 import math
 from bson import ObjectId
+from validators import coordinates, integer
+from presentation import public_user
+from errors import conflict
 
 CENTER = (116.4074, 39.9042)
 
@@ -10,22 +13,18 @@ def distance_m(center, coordinates):
     return 6371000 * 2 * math.asin(math.sqrt(min(1, value)))
 
 def nearby_users(db, longitude=CENTER[0], latitude=CENTER[1], radius=5000, limit=10):
-    longitude, latitude, radius = float(longitude), float(latitude), float(radius)
-    if not all(map(math.isfinite, (longitude, latitude, radius))):
-        raise ValueError("经纬度和半径必须是有限数值")
-    if not (-180 <= longitude <= 180 and -90 <= latitude <= 90 and 0 <= radius <= 100000):
-        raise ValueError("经纬度或半径超出范围（半径 0 至 100000 米）")
-    if not isinstance(limit, int) or not 1 <= limit <= 100:
-        raise ValueError("limit 必须为 1 至 100 的整数")
+    longitude, latitude, radius = coordinates(longitude, latitude, radius)
+    integer(limit, "limit", 1, 100)
     center = [longitude, latitude]
     rows = list(db.users.find({"location": {"$near": {
         "$geometry": {"type": "Point", "coordinates": center},
-        "$maxDistance": radius}}}).limit(limit))
+        "$maxDistance": radius}}}, {key: 1 for key in (
+            "_id", "username", "nickname", "gender", "age", "followers", "location", "status", "bio")}).limit(limit))
     for row in rows:
         row.setdefault("nickname", row["username"])
         row.setdefault("gender", "未填写")
         row["distance_m"] = distance_m(center, row["location"]["coordinates"])
-    return rows
+    return [public_user(row) for row in rows]
 
 def search_posts(db, keyword="美食", limit=10):
     if not isinstance(keyword, str) or not keyword.strip() or len(keyword) > 100:
@@ -43,6 +42,9 @@ def add_tag(db, post_id, tag):
         raise ValueError("标签长度必须为 1 至 50")
     if not isinstance(post_id, ObjectId):
         post_id = ObjectId(post_id)
+    existing = db.posts.find_one({"_id": post_id}, {"schema_version": 1})
+    if existing and existing.get("schema_version") == 2:
+        raise conflict("V2 标签写入需使用同步正文及作者校验的业务入口")
     result = db.posts.update_one({"_id": post_id}, {"$addToSet": {"tags": tag}})
     post = db.posts.find_one({"_id": post_id}, {"tags": 1})
     return {"matched": result.matched_count, "modified": result.modified_count,

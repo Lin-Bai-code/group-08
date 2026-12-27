@@ -1,21 +1,12 @@
 """Small #3 integration API. The group's full frontend remains in Issue #4."""
-import json
 import os
-from bson import ObjectId
 from bson.errors import InvalidId
 from flask import Flask, jsonify, request
 from pymongo.errors import PyMongoError
 from mongo_config import connect, select_database
 from features import nearby_users, search_posts, add_tag
-
-def public(value):
-    if isinstance(value, ObjectId):
-        return str(value)
-    if isinstance(value, dict):
-        return {k: public(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [public(v) for v in value]
-    return value
+from errors import BusinessError
+from presentation import public
 
 def create_app(database=None):
     app = Flask(__name__)
@@ -52,6 +43,10 @@ def create_app(database=None):
             raise ValueError("需要 JSON 对象")
         result = add_tag(db, post_id, body.get("tag"))
         return jsonify(public(result)), 200 if result["matched"] else 404
+
+    @app.errorhandler(BusinessError)
+    def business_error(error):
+        return jsonify(error=str(error), code=error.code), error.status
 
     @app.errorhandler(ValueError)
     @app.errorhandler(InvalidId)
