@@ -62,3 +62,17 @@ def nearby_topics(db, longitude=CENTER[0], latitude=CENTER[1], radius=5000, limi
         "location_basis": "author_current_location",
         "time_range": "all_history",
     }
+
+
+def top_authors(db, limit=5):
+    integer(limit, "limit", 1, 100)
+    return list(db.posts.aggregate([
+        {"$group": {"_id": "$author_id", "count": {"$sum": 1}}},
+        {"$sort": {"count": -1, "_id": 1}}, {"$limit": limit}]))
+
+
+def hot_posts(db, limit=5):
+    integer(limit, "limit", 1, 100)
+    from posts import public_posts
+    return public_posts(db, db.posts.find({"likes": {"$gt": 500}})
+                        .sort([("likes", -1), ("_id", 1)]).limit(limit))

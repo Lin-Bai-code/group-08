@@ -10,6 +10,7 @@ from datetime import datetime
 from uuid import uuid4
 from pprint import pprint
 from mongo_config import db, users, posts
+from analytics import top_authors, hot_posts
 
 TEST_USERNAME = "crud_test_" + uuid4().hex
 
@@ -61,19 +62,14 @@ def aggregation_demo():
     print("\n" + "=" * 50)
     print("【2. 聚合管道：发帖数 TOP5】")
     print("=" * 50)
-    pipeline = [
-        {"$group": {"_id": "$author_id", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-        {"$limit": 5},
-    ]
-    rank = list(posts.aggregate(pipeline))
+    rank = top_authors(db)
     for i, r in enumerate(rank, start=1):
         print(f"  TOP{i}  用户 {r['_id']}：发帖 {r['count']} 条")
 
     print("\n" + "=" * 50)
     print("【3. 热门帖子：likes > 500，按点赞降序 TOP5】")
     print("=" * 50)
-    hot = list(posts.find({"likes": {"$gt": 500}}).sort("likes", -1).limit(5))
+    hot = hot_posts(db)
     for p in hot:
         print(f"  点赞 {p['likes']}  用户{p['author_id']}  {p['content'][:30]}...")
     print(f"\n共打印 {len(hot)} 条热门帖子")

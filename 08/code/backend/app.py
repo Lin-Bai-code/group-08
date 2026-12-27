@@ -9,7 +9,7 @@ from errors import BusinessError
 from presentation import public
 import users
 import posts
-from analytics import nearby_topics
+from analytics import nearby_topics, top_authors, hot_posts
 from validators import fields
 
 def create_app(database=None):
@@ -22,6 +22,14 @@ def create_app(database=None):
                        endpoints=["GET /health", "GET /api/nearby",
                                   "GET /api/posts/search?q=美食",
                                   "POST /api/posts/<id>/tags"])
+
+    @app.get("/api/stats/top-authors")
+    def authors_rank():
+        return jsonify(public(top_authors(db, int(request.args.get("limit", 5)))))
+
+    @app.get("/api/stats/hot-posts")
+    def hot_rank():
+        return jsonify(public(hot_posts(db, int(request.args.get("limit", 5)))))
 
     @app.get("/health")
     def health():

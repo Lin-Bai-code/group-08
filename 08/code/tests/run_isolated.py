@@ -1,14 +1,10 @@
 """Linux local acceptance. Run the suite and CLIs against a disposable mongod."""
 import os
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import tempfile
-import time
 
-from pymongo import MongoClient
-from pymongo.errors import ServerSelectionTimeoutError
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -49,32 +45,11 @@ def verify(uri, temp):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="group08-") as directory:
-        temp = Path(directory)
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        uri = f"mongodb://127.0.0.1:{port}/"
-        with subprocess.Popen(["mongod", "--dbpath", directory, "--bind_ip", "127.0.0.1",
-                               "--port", str(port), "--logpath", str(temp / "mongodb.log"),
-                               "--wiredTigerCacheSizeGB", "0.25"]) as server:
-            try:
-                with MongoClient(uri, serverSelectionTimeoutMS=500) as client:
-                    for _ in range(30):
-                        if server.poll() is not None:
-                            raise RuntimeError((temp / "mongodb.log").read_text()[-2000:])
-                        try:
-                            if client.admin.command("serverStatus")["pid"] != server.pid:
-                                raise RuntimeError("端口上的服务不是本次临时实例")
-                            break
-                        except ServerSelectionTimeoutError:
-                            time.sleep(0.2)
-                    else:
-                        raise TimeoutError("临时 MongoDB 未就绪")
-                verify(uri, temp)
-            finally:
-                if server.poll() is None:
-                    server.terminate()
+    sys.path.insert(0, str(ROOT / "08/code/backend"))
+    from disposable_mongo import disposable_mongo
+    with tempfile.TemporaryDirectory(prefix="group08-check-") as directory:
+        with disposable_mongo() as (_, uri):
+            verify(uri, Path(directory))
 
 
 if __name__ == "__main__":
