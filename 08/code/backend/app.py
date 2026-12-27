@@ -8,6 +8,7 @@ from features import nearby_users, search_posts, add_tag
 from errors import BusinessError
 from presentation import public
 import users
+import posts
 from validators import fields
 
 def create_app(database=None):
@@ -60,6 +61,36 @@ def create_app(database=None):
             request.args.get("latitude", 39.9042), request.args.get("radius", 5000),
             int(request.args.get("limit", 10)))
         return jsonify(public(rows))
+
+    @app.post("/api/posts")
+    def create_post():
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id", *posts.EDITABLE), ("operator_id", "body"))
+        return jsonify(public(posts.create_post(db, body["operator_id"],
+            {k: v for k, v in body.items() if k != "operator_id"}))), 201
+
+    @app.get("/api/posts")
+    def list_posts():
+        return jsonify(public(posts.list_posts(db, int(request.args.get("page", 1)),
+            int(request.args.get("limit", 10)), request.args.get("author_id"))))
+
+    @app.get("/api/posts/<post_id>")
+    def get_post(post_id):
+        return jsonify(public(posts.get_post(db, post_id)))
+
+    @app.patch("/api/posts/<post_id>")
+    def update_post(post_id):
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id", "revision", *posts.EDITABLE), ("operator_id", "revision"))
+        return jsonify(public(posts.update_post(db, post_id, body["operator_id"],
+            {k: v for k, v in body.items() if k not in ("operator_id", "revision")},
+            body["revision"])))
+
+    @app.delete("/api/posts/<post_id>")
+    def delete_post(post_id):
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id",), ("operator_id",))
+        return jsonify(public(posts.delete_post(db, post_id, body["operator_id"])))
 
     @app.get("/api/posts/search")
     def search():
