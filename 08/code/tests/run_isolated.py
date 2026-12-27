@@ -26,6 +26,9 @@ def verify(uri, temp):
             result.check_returncode()
 
     run("-m", "unittest", "discover", "-s", "08/code/tests", "-v")
+    # Both documented working directories must discover the same suite.
+    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+                   cwd=ROOT / "08/code", env=env, check=True)
     init = "08/data/init/"
     backend = "08/code/backend/"
     backup = "08/data/backup/20261226T104244-4e14a1"
