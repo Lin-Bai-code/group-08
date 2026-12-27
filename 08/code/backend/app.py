@@ -92,6 +92,13 @@ def create_app(database=None):
         fields(body, ("operator_id",), ("operator_id",))
         return jsonify(public(posts.delete_post(db, post_id, body["operator_id"])))
 
+    @app.route("/api/posts/<post_id>/likes", methods=["POST", "DELETE"])
+    def like(post_id):
+        body = request.get_json(silent=True)
+        fields(body, ("operator_id",), ("operator_id",))
+        return jsonify(public(posts.set_liked(db, post_id, body["operator_id"],
+                                             request.method == "POST")))
+
     @app.get("/api/posts/search")
     def search():
         return jsonify(public(search_posts(db, request.args.get("q", "美食"),

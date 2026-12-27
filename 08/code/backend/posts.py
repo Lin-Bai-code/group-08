@@ -1,5 +1,6 @@
 """Persistent post CRUD shared by API and command-line callers."""
 from datetime import datetime, timezone
+from pymongo import ReturnDocument
 from business import require_v2_database, operator, owned_post
 from errors import BusinessError, conflict, not_found
 from validators import fields, text, tags, object_id, integer
@@ -100,3 +101,25 @@ def delete_post(db, post_id, operator_id):
     if result.deleted_count != 1:
         raise conflict("帖子已修改或删除，请重新读取后重试")
     return {"deleted": 1, "post_id": old["_id"]}
+
+
+def set_liked(db, post_id, operator_id, liked):
+    """One conditional document update maintains the user set and total together."""
+    require_v2_database(db)
+    if type(liked) is not bool:
+        raise BusinessError("liked 必须为布尔值")
+    actor = operator(db, operator_id)
+    ident = object_id(post_id, "post_id")
+    query = {"_id": ident, "schema_version": 2,
+             "liked_by": {"$ne": actor["_id"]} if liked else actor["_id"]}
+    mutation = {"$addToSet" if liked else "$pull": {"liked_by": actor["_id"]},
+                "$inc": {"likes": 1 if liked else -1}}
+    row = db.posts.find_one_and_update(query, mutation, return_document=ReturnDocument.AFTER,
+                                     projection={"likes": 1, "liked_by": 1})
+    modified = int(row is not None)
+    if row is None:
+        row = db.posts.find_one({"_id": ident}, {"likes": 1, "liked_by": 1})
+        if row is None:
+            raise not_found("帖子不存在")
+    return {"post_id": ident, "likes": row["likes"], "modified": modified,
+            "liked": actor["_id"] in row["liked_by"]}
