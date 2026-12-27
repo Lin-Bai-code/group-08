@@ -1,4 +1,5 @@
 """Linux local acceptance. Run the suite and CLIs against a disposable mongod."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -44,12 +45,29 @@ def verify(uri, temp):
     print("隔离测试、首次导入、重复导入保护、导出和恢复检查通过")
 
 
+def demo(uri):
+    sys.path[:0] = [str(ROOT / "08/code/backend"), str(ROOT / "08/code/tests")]
+    from pymongo import MongoClient
+    from data_model import seed_database
+    from mongo_config import TEST_DB
+    from demo_business import demonstrate
+    with MongoClient(uri) as client:
+        db = client[TEST_DB]
+        seed_database(db, reset=True, confirmation=TEST_DB, model_version=2)
+        demonstrate(db)
+
+
 def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--demo", choices=("tags", "business"))
+    args = cli.parse_args()
     sys.path.insert(0, str(ROOT / "08/code/backend"))
     from disposable_mongo import disposable_mongo
     with tempfile.TemporaryDirectory(prefix="group08-check-") as directory:
         with disposable_mongo() as (_, uri):
-            verify(uri, Path(directory))
+            if not args.demo:
+                verify(uri, Path(directory))
+            demo(uri)
 
 
 if __name__ == "__main__":

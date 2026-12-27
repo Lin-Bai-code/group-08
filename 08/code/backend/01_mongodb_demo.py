@@ -1,6 +1,9 @@
 """Demonstrate CRUD, aggregation and #3 on an initialized database."""
 from mongo_config import connect, parser, select_database
-from features import nearby_users, search_posts, demonstrate_tag_dedup
+from features import CENTER, nearby_users, search_posts, demonstrate_tag_dedup
+from analytics import nearby_topics
+from presentation import public
+import json
 
 
 def demo_crud(client, db_name=None):
@@ -48,9 +51,27 @@ def demo_add_to_set(client, db_name=None):
     return demonstrate_tag_dedup(db, post["_id"])
 
 def main():
-    args = parser("在已初始化的库上运行 CRUD 和特色查询演示").parse_args()
+    cli = parser("在已初始化的库上运行 CRUD 和特色查询演示")
+    cli.add_argument("--only", choices=("nearby", "search", "nearby-tags"))
+    cli.add_argument("--longitude", type=float, default=CENTER[0])
+    cli.add_argument("--latitude", type=float, default=CENTER[1])
+    cli.add_argument("--radius", type=float, default=5000)
+    cli.add_argument("--limit", type=int, default=10)
+    cli.add_argument("--q")
+    cli.add_argument("--tag")
+    args = cli.parse_args()
     with connect() as client:
         db = select_database(client, args.db)
+        if args.only:
+            if args.only == "nearby":
+                result = nearby_users(db, args.longitude, args.latitude, args.radius, args.limit)
+            elif args.only == "search":
+                keyword = args.q if args.q is not None else (None if args.tag else "美食")
+                result = search_posts(db, keyword, args.limit, args.tag)
+            else:
+                result = nearby_topics(db, args.longitude, args.latitude, args.radius, args.limit)
+            print(json.dumps(public(result), ensure_ascii=False, indent=2))
+            return
         if not db.posts.find_one({}, {"_id": 1}):
             raise SystemExit("请先导入数据或运行 08/data/init/01_seed.py")
         demo_crud(client, args.db)

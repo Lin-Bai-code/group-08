@@ -19,9 +19,10 @@ def create_app(database=None):
     @app.get("/")
     def info():
         return jsonify(service="group-08 Linux backend", frontend_issue=4,
-                       endpoints=["GET /health", "GET /api/nearby",
-                                  "GET /api/posts/search?q=美食",
-                                  "POST /api/posts/<id>/tags"])
+                       endpoints=sorted(
+                           f"{method} {rule.rule}" for rule in app.url_map.iter_rules()
+                           if rule.endpoint != "static" for method in rule.methods
+                           if method not in ("HEAD", "OPTIONS")))
 
     @app.get("/api/stats/top-authors")
     def authors_rank():
