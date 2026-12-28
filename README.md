@@ -1,6 +1,6 @@
 # 第 08 组 · MongoDB 社交应用
 
-Windows 前端 / 浏览器 → VirtualBox NAT → Ubuntu Flask / Gunicorn → 同机 MongoDB。后端已提供用户资料、帖子、点赞、检索和区域分析 JSON 接口；[#4](https://github.com/Lin-Bai-code/group-08/issues/4) 自行选择 1–2 个业务接入页面。
+
 
 ## 从这里开始
 
