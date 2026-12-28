@@ -22,7 +22,7 @@
 - 每次写操作读取操作者状态。已停用后才完成状态校验的请求返回 403；在停用前已通过状态校验的在途请求可能继续成功。这是明确的并发时点约定，不能把“停用命令返回”视为撤销全部在途请求。发帖、编辑、点赞、标签两种时序已有同步信号测试。
 - 用户列表和附近列表排除 inactive。直接读取停用用户返回 `_id`、`nickname: 已停用用户`、`status: inactive`；其历史帖子仍可公开，作者摘要也脱敏为该形式。帖子列表批量获取作者摘要，不附作者精确位置、电话、liked_by、base_likes 等内部字段。
 
-用户创建、资料/坐标更新、帖子 CRUD 和点赞要求 V2 库；非空 V1 库需先显式迁移，返回 409 提示。标签功能兼容可识别前缀的 V1 数据，但接入新业务应统一使用 V2。
+创建用户、更新资料或坐标、发布/编辑/删除帖子和点赞写操作会检查模型。非空库仍有旧模型文档时，这些写操作返回 409。帖子列表、详情和搜索仍能读取 V1。标签功能兼容可识别前缀的 V1 数据，但接入新业务应统一使用 V2。
 
 ## 路由总表
 
@@ -121,7 +121,7 @@
 | q | 非空白字符串，最长 100；行为见搜索说明 |
 | revision | JSON 整数 0–9223372036854775806；用最近详情响应的值提交编辑 |
 | likes | 服务器维护的总赞数，`base_likes + len(liked_by)`；不接受客户端指定 |
-| content | 服务器维护的检索内容，排序后的空格分隔标签 + 两个空格 + body；显示优先使用 title/body |
+| content | 服务器维护的检索内容，有标签时为排序后的空格分隔标签 + 两个空格 + body，无标签时等于 body；显示优先使用 title/body |
 
 用户列表按 `_id` 升序。帖子列表按 `created_at` 降序、再 `_id` 降序；author_id 为精确作者筛选。返回 `{"total":总命中数,"items":[…]}`，total 不随分页改变。超出末页返回空 items，页码越界返回 400。分页基于 skip/limit，不是快照；并发发布/删除可能使前后页发生移动，刷新时重新取页。
 
@@ -162,16 +162,27 @@ V2 的 `posts_weighted_text` 权重为 title:10、tags:5、content:1，精确标
 | 409 | 用户名重复、修订冲突、未完成 V2 迁移、无法识别旧前缀等；按 error 重新读取或处理 |
 | 503 | MongoDB 异常，返回通用 error；检查 Linux 日志 |
 
-业务错误通常含 `{"error":"说明","code":"INVALID_ARGUMENT|FORBIDDEN|NOT_FOUND|CONFLICT"}`，普通 ValueError/InvalidId 只有 error，数据库错误也只有 error；前端不能要求所有错误一定有 code。HTTP 方法不支持等 Flask 默认错误可能不是 JSON，需防守处理响应 Content-Type。
+业务错误通常含 `{"error":"只能管理本人发布的帖子","code":"FORBIDDEN"}` 这样的对象，code 为 INVALID_ARGUMENT、FORBIDDEN、NOT_FOUND、CONFLICT 中的一项，普通 ValueError/InvalidId 只有 error，数据库错误也只有 error；前端不能要求所有错误一定有 code。HTTP 方法不支持等 Flask 默认错误可能不是 JSON，需防守处理响应 Content-Type。
 
 Windows PowerShell 只读验收：
 
 ```powershell
-$base = 'http://127.0.0.1:5002'
+$base = 'http://127.0.0.1:5002'  # 按 B 版部署时改成 5003
 Invoke-RestMethod "$base/health"
 Invoke-RestMethod "$base/"
-Invoke-RestMethod "$base/api/users?page=1&limit=3"
-Invoke-RestMethod "$base/api/posts?page=1&limit=3"
+$users = Invoke-RestMethod "$base/api/users?page=1&limit=3"
+$users.items
+if ($users.items.Count -gt 0) {
+    $uid = $users.items[0]._id
+    Invoke-RestMethod "$base/api/users/$uid"
+    Invoke-RestMethod "$base/api/posts?author_id=$uid&limit=3"
+}
+$posts = Invoke-RestMethod "$base/api/posts?page=1&limit=3"
+if ($posts.items.Count -gt 0) {
+    $postId = $posts.items[0]._id
+    Invoke-RestMethod "$base/api/posts/$postId"
+}
+Invoke-RestMethod "$base/api/nearby?radius=5000&limit=10"
 $q = [uri]::EscapeDataString('美食')
 $tag = [uri]::EscapeDataString('火锅')
 Invoke-RestMethod "$base/api/posts/search?q=$q&tag=$tag&page=1&limit=3"
