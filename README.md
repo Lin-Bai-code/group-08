@@ -1,36 +1,48 @@
-# 基于 MongoDB 的社交应用系统
+# 第 08 组 · MongoDB 社交应用
 
-本项目为《数据库系统原理》课程作业二（NoSQL 数据库应用）。项目以社交应用为场景，使用文档数据库 MongoDB 完成了一个可运行的小型社交系统，包含用户信息、朋友圈帖子与“附近的人”三类数据。项目使用了 Flask 搭建 Web 客户端，并提供完整的数据模型设计、索引优化与特色查询演示。
 
-## 📂 项目目录结构
 
-所有项目核心文件存放在 08 组号文件夹下：
-- 08/data/：存放数据库建索引脚本、数据导出脚本以及 Extended JSON 备份数据。
-- 08/code/：存放前后端编程脚本（包含数据生成演示、数据库检查、Flask 客户端及连接配置）。
-- 08/document/：存放项目最终设计与实现报告。
-- 08/小组成员自我评价得分.txt：存放组员的自我评价与贡献说明。
+## 从这里开始
 
-## 🚀 快速开始
+| 目的 | 入口 |
+| --- | --- |
+| 从零安装 VirtualBox、Ubuntu、MongoDB、Python，配置 NAT 与服务 | [后端环境部署](08/document/后端环境部署.md) |
+| 首次向空库导入交付 V2 数据，或生成模拟数据 | [数据库文件导入](08/document/数据库文件导入.md) |
+| 停写备份、V1 原样恢复、V2 预检迁移与日志回退 | [数据库恢复指引](08/document/数据库恢复指引.md) |
+| 全部接口、字段、operator_id、权限、分页与错误 | [API](08/document/API.md) |
+| Windows 前端与 Linux 后端联调、演示与验收 | [前端构建指引](08/document/前端构建指引.md) |
 
-### 1. 环境准备
-- 启动 MongoDB 服务（默认监听 127.0.0.1:27017）。
-- 安装 Python 依赖：
-  pip install pymongo faker flask
+## 项目结构
 
-### 2. 运行步骤
-按以下顺序在终端执行脚本：
-- 步骤 1：建集合与三个索引
-  python 08/data/00_create_index.py
-- 步骤 2：生成数据并演示 CRUD 与特色功能
-  python 08/code/01_mongodb_demo.py
-- 步骤 3：核对文档数与索引清单
-  python 08/code/02_check_db.py
-- 步骤 4：启动 Web 客户端
-  python 08/code/app.py
-  （启动后访问 http://127.0.0.1:5000 体验）
+| 路径 | 职责 |
+| --- | --- |
+| [08/data/init](08/data/init) | 索引、模拟数据、只读检查、空库导入、显式模型/索引迁移 |
+| [08/data/backup](08/data/backup) | 保留 V1，并交付 V2 的 users、posts、manifest 完整文件组 |
+| [08/code/backend](08/code/backend) | 业务模块、HTTP API、特色命令、备份恢复与本地管理 |
+| [08/code/frontend](08/code/frontend) | #4 预留目录，当前没有已交付业务页面 |
+| [08/code/deploy](08/code/deploy) | Ubuntu 安装、systemd 模板、隔离升级与回退演练 |
+| [08/code/tests](08/code/tests) | 基线、模型、业务 API、并发、双版本恢复和隔离演示 |
+| [08/code/benchmarks](08/code/benchmarks) | 独立临时 MongoDB 的索引对照与执行计划输出 |
+| [运行依赖](08/code/requirements.txt) · [验证版本](08/code/requirements-verified.txt) | 开发范围与 Ubuntu 验证快照 |
+| [08/document](08/document) | 本 README 索引的五份指南 |
 
-## 🤝 团队协作规范
+## 已部署环境快速检查
 
-1. 任务认领：所有功能模块已在 Issues 页面按 area 标签分类（如 area: code-backend），组员在 Issue 右侧将自己设为 Assignee 即视为认领。
-2. 分支开发：禁止直接向 main 分支提交代码。认领任务后，请拉取如 feature/backend-crud 的独立分支进行开发。
-3. 合并请求：完成开发后发起 Pull Request，需至少一名其他组员审核后合并至 main 分支。
+启动虚拟机后，在 Windows 打开 [健康检查](http://127.0.0.1:5002/health)、[附近的人](http://127.0.0.1:5002/api/nearby)、[美食搜索](http://127.0.0.1:5002/api/posts/search?q=美食)、[附近热门话题](http://127.0.0.1:5002/api/stats/nearby-tags)。这些链接只读。
+
+Linux 仓库根目录的日常启动与检查：
+
+```bash
+sudo systemctl start mongod group08
+source .venv/bin/activate
+python 08/data/init/02_check_db.py
+```
+
+隔离验收和写入业务演示会自行创建临时 mongod，结束后清理；日常启动不必重新导入。
+
+```bash
+python 08/code/tests/run_isolated.py
+python 08/code/tests/run_isolated.py --demo business
+```
+
+`SocialAppDB` 为正式库，`SocialAppDB_Test`、`SocialAppDB_Restore` 是逻辑用途名称；同一实例上的测试库仍可能存放他人结果，优先使用上述独立进程入口。完整运行条件、特色命令、性能复现及结果边界见五份指南。

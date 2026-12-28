@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 后端 CRUD 与聚合自动化测试（unittest）
-运行方式：python -m unittest discover -s tests -v
+运行方式：python -m unittest discover -s 08/code/tests -v
 
 说明：
-- 连接 CI 提供的 MongoDB（localhost:27017，库 SocialAppDB）。
+- 连接 CI 提供的 MongoDB（localhost:27017，库 SocialAppDB_Test）。
 - 所有测试文档使用独立标记（用户名 crud_test_user、作者编号 999、标签 unittest），
   setUp / tearDown 自动清理，不污染业务数据。
 """
@@ -14,10 +14,14 @@ import unittest
 from datetime import datetime
 
 # 把后端代码目录加入导入路径（08/code/backend）
-BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "08", "code", "backend")
+BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "backend")
 sys.path.insert(0, os.path.abspath(BACKEND_DIR))
 
-from mongo_config import db, users, posts  # noqa: E402
+from mongo_config import connect, select_database, require_target, TEST_DB
+client = connect()
+db = select_database(client, TEST_DB)
+require_target(db.name, TEST_DB)
+users, posts = db.users, db.posts
 
 TEST_USERNAME = "crud_test_user"
 TEST_AUTHOR_ID = 999
@@ -97,6 +101,7 @@ class TestPostAggregation(unittest.TestCase):
 
     def test_group_count(self):
         pipeline = [
+            {"$match": {"tags": TEST_TAG}},
             {"$group": {"_id": "$author_id", "count": {"$sum": 1}}},
             {"$sort": {"count": -1}},
             {"$limit": 5},
@@ -107,7 +112,7 @@ class TestPostAggregation(unittest.TestCase):
         self.assertEqual(count_by_author[TEST_AUTHOR_ID], 2)
 
     def test_hot_posts_sorted(self):
-        rows = list(posts.find({"likes": {"$gt": 500}}).sort("likes", -1).limit(5))
+        rows = list(posts.find({"tags": TEST_TAG, "likes": {"$gt": 500}}).sort("likes", -1).limit(5))
         self.assertTrue(len(rows) >= 2)
         likes = [r["likes"] for r in rows]
         self.assertEqual(likes, sorted(likes, reverse=True))

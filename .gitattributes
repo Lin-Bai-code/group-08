@@ -1,2 +1,6 @@
 *.rar filter=lfs diff=lfs merge=lfs -text
 08/data/backup/* filter=lfs diff=lfs merge=lfs -text
+08/data/backup/**/*.json -text
+*.sh text eol=lf
+*.py text eol=lf
+*.service text eol=lf

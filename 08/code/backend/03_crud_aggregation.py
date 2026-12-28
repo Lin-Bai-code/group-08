@@ -7,10 +7,12 @@
 说明：CRUD 使用独立测试文档，演示结束后删除，不污染 users / posts 真实数据。
 """
 from datetime import datetime
+from uuid import uuid4
 from pprint import pprint
 from mongo_config import db, users, posts
+from analytics import top_authors, hot_posts
 
-TEST_USERNAME = "crud_test"
+TEST_USERNAME = "crud_test_" + uuid4().hex
 
 
 def crud_demo():
@@ -34,24 +36,25 @@ def crud_demo():
     print("插入的文档：")
     pprint(new_user)
 
+    target = {"username": TEST_USERNAME, "_id": result.inserted_id}
     # Read：按 username 精确查询
-    user = users.find_one({"username": TEST_USERNAME})
+    user = users.find_one(target)
     print(f"\n[Read] 按 username={TEST_USERNAME} 查到：")
     pprint(user)
 
     # Update：$set 修改年龄和粉丝数，先记录修改前的值
-    before = users.find_one({"username": TEST_USERNAME})
+    before = users.find_one(target)
     users.update_one(
-        {"username": TEST_USERNAME},
+        target,
         {"$set": {"age": 21, "followers": 100}},
     )
-    after = users.find_one({"username": TEST_USERNAME})
+    after = users.find_one(target)
     print(f"\n[Update] 修改前：age={before['age']}, followers={before['followers']}")
     print(f"[Update] 修改后：age={after['age']}, followers={after['followers']}")
 
     # Delete：删除测试文档并再次查询确认
-    users.delete_one({"username": TEST_USERNAME})
-    deleted = users.find_one({"username": TEST_USERNAME})
+    users.delete_one(target)
+    deleted = users.find_one(target)
     print(f"\n[Delete] 删除后再次查询，结果 = {deleted}（None 表示已删除）")
 
 
@@ -59,19 +62,14 @@ def aggregation_demo():
     print("\n" + "=" * 50)
     print("【2. 聚合管道：发帖数 TOP5】")
     print("=" * 50)
-    pipeline = [
-        {"$group": {"_id": "$author_id", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
-        {"$limit": 5},
-    ]
-    rank = list(posts.aggregate(pipeline))
+    rank = top_authors(db)
     for i, r in enumerate(rank, start=1):
         print(f"  TOP{i}  用户 {r['_id']}：发帖 {r['count']} 条")
 
     print("\n" + "=" * 50)
     print("【3. 热门帖子：likes > 500，按点赞降序 TOP5】")
     print("=" * 50)
-    hot = list(posts.find({"likes": {"$gt": 500}}).sort("likes", -1).limit(5))
+    hot = hot_posts(db)
     for p in hot:
         print(f"  点赞 {p['likes']}  用户{p['author_id']}  {p['content'][:30]}...")
     print(f"\n共打印 {len(hot)} 条热门帖子")
