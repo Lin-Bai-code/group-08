@@ -1,6 +1,16 @@
 # HTTP API 与业务约定
 
-后端在 Ubuntu，Windows 通过 NAT 访问 `http://127.0.0.1:5002`；Ubuntu 本机也使用该地址。实现入口为 [app.py](../code/backend/app.py)，实际路由可用 `GET /` 核对。ObjectId 对外是 24 位十六进制字符串；时间为 UTC ISO 8601 字符串（尾部 `Z`）。请求体必须为 JSON 对象，写请求带 `Content-Type: application/json`，未知字段会拒绝。
+## 选择后端与数据集
+
+| 当前环境 | Windows 基地址 | 用途 |
+| --- | --- | --- |
+| [VirtualBox Ubuntu](后端环境部署.md#start-a) | `http://127.0.0.1:5002` | 集中演示，默认只做读取验证 |
+| [WSL2 Ubuntu](后端环境部署.md#start-b) | `http://127.0.0.1:5003` | 按指南配置后的本机开发环境 |
+| [临时写入联调](前端构建指引.md#sandbox) | `http://127.0.0.1:5012` | 另起临时进程后可用，停止后数据清空 |
+
+先查 `GET /health` 确认数据库，再查 `GET /` 对照路由。前两套默认服务都使用 `SocialAppDB`，返回同名库不能证明是同一实例。临时联调示例使用独立进程中的 `SocialAppDB_Restore`。下方可点击链接以 VirtualBox 为例，WSL2 需换成 5003。首页 `frontend_issue` 仅为历史分工信息，所有已开放的业务接口均可选用。
+
+实现入口为 [app.py](../code/backend/app.py)，实际路由可用 `GET /` 核对。ObjectId 对外是 24 位十六进制字符串；时间为 UTC ISO 8601 字符串（尾部 `Z`）。GET 参数放在查询串。写请求带 `Content-Type: application/json`，使用 JSON 对象，包含未允许的写入字段会返回 400。
 
 ## 身份、权限与停用时点
 
@@ -41,6 +51,56 @@
 | GET `/api/stats/hot-posts` | limit=5 | 200，likes>500 的公开帖子数组 |
 
 所有路径 `<user_id>` / `<post_id>` 替换为实际 ObjectId，不能使用用户名。DELETE 接口同样通过 JSON 请求体携带 operator_id。
+
+## 按业务组装请求
+
+以下用 `U` 表示所选用户的 `_id`，`P` 表示帖子 `_id`。将路径和 JSON 中的占位符换成真实 ID。示例给出请求体和界面要读取的字段，响应可能还有其他公开字段。首次联调只需要选择相关模块。
+
+| 业务 | 请求 | JSON 请求体示例 | 成功后如何处理 |
+| --- | --- | --- | --- |
+| 创建用户 | `POST /api/users` | `{"username":"demo_user_01","nickname":"小林","longitude":116.4074,"latitude":39.9042}` | 保存返回的 `_id`。重复用户名会返回 409 |
+| 修改本人 | `PATCH /api/users/U` | `{"operator_id":"U","age":21,"bio":"喜欢摄影"}` | 用完整响应更新个人资料 |
+| 保存位置 | `PATCH /api/users/U/location` | `{"operator_id":"U","longitude":116.41,"latitude":39.91}` | 用 `location.coordinates` 回填经纬度 |
+| 发布 | `POST /api/posts` | `{"operator_id":"U","title":"周末探店","body":"新开的火锅店","tags":["美食"]}` | 保存 `_id` 为 P，新帖 `revision=0` |
+| 局部编辑 | `PATCH /api/posts/P` | `{"operator_id":"U","revision":0,"body":"周末再去一次"}` | 仅当刚读到的版本是 0 才用此值。以返回的 revision 为准 |
+| 添加标签 | `POST /api/posts/P/tags` | `{"operator_id":"U","tags":["火锅","摄影"]}` | 读取 `tags` 和 `modified`，变更后重取帖子 |
+| 移除标签 | `DELETE /api/posts/P/tags` | `{"operator_id":"U","tag":"摄影"}` | 不存在的标签重复移除也可成功 |
+| 点赞、取消 | `POST` 或 `DELETE /api/posts/P/likes` | `{"operator_id":"U"}` | 使用 `likes` 和 `liked` 回显 |
+| 删除帖子 | `DELETE /api/posts/P` | `{"operator_id":"U"}` | 确认 `deleted=1` 后关闭详情，刷新列表 |
+
+`PATCH /api/posts/P` 携带 `tags` 时会**整体替换**数组，`[]` 将清空标签。只添加或移除指定项时使用 `/tags` 子资源，不传 revision。帖子 DELETE 也不接收客户端 revision，后端在读取与删除之间检查版本。删除不可撤销。
+
+### 读取响应时区分四种形状
+
+以下 JSON 为字段节选，数字仅用于说明形状。ID 示例为占位文字，不要原样发送。
+
+```json
+{
+  "total": 83,
+  "items": [
+    {
+      "_id": "P",
+      "author_id": "U",
+      "author": {"_id": "U", "nickname": "小林"},
+      "title": "周末探店",
+      "body": "新开的火锅店",
+      "tags": ["美食", "火锅"],
+      "revision": 2,
+      "likes": 3,
+      "score": 4.5
+    }
+  ]
+}
+```
+
+| 返回形式 | 适用接口 | 页面取值 |
+| --- | --- | --- |
+| 分页对象 | 用户、帖子列表、搜索 | 遍历 `items`，`total` 表示匹配总量。上例为带关键词搜索 |
+| 直接数组 | 附近的人、发帖榜、热门帖 | 直接遍历，数组长度只表示本次返回量。发帖榜 `_id` 是用户 ID，热门帖 `_id` 是帖子 ID |
+| 统计对象 | 附近话题 | 读 `user_count`、`post_count` 和 `topics[].tag / post_count` |
+| 单个对象 | 用户/帖子详情、写操作、健康检查 | 直接读字段，标签写响应无新版 revision，点赞响应无完整帖子 |
+
+帖子中的 `author` 只提供摘要。历史作者停用时显示占位昵称，缺失时显示“作者不存在”。用户详情页需要按 `author_id` 另取用户，避免假定摘要里有资料或坐标。
 
 ## 字段、校验与分页
 
