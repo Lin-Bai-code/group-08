@@ -7,7 +7,7 @@
 
 <div class="form-container">
     <form method="get" action="/search">
-        <input type="text" name="q" value="{{ q }}" placeholder="关键词，可选">
+        <input type="text" name="q" value="{{ q }}" placeholder="关键词，例如：美食">
         <input type="text" name="tag" value="{{ tag }}" placeholder="标签，可选">
         <button type="submit">搜索</button>
     </form>
@@ -30,9 +30,10 @@
     <thead>
     <tr>
         <th>作者</th>
-        <th>标题/正文</th>
+        <th>作者ID</th>
+        <th>内容</th>
         <th>标签</th>
-        <th>点赞</th>
+        <th>点赞数</th>
         <th>相关度</th>
     </tr>
     </thead>
@@ -40,20 +41,23 @@
     {% for post in posts %}
     {% set author = post.get('author') %}
     <tr>
-        <td>
+        <td class="nowrap">
             {% if author is mapping %}
-                {{ author.get('nickname') or author.get('username') or post.get('author_id', 'N/A') }}
+                {{ author.get('nickname') or author.get('username') or 'N/A' }}
             {% else %}
                 {{ post.get('author_id', 'N/A') }}
             {% endif %}
         </td>
-        <td>{{ ((post.get('title') or '') ~ ' ' ~ (post.get('body') or post.get('content') or ''))|truncate(80) }}</td>
+        <td class="id-cell">{{ post.get('author_id', 'N/A') }}</td>
+        <td>{{ (post.get('content') or post.get('body') or post.get('title') or '')|truncate(80) }}</td>
         <td>{{ (post.get('tags') or [])|join('、') or '—' }}</td>
         <td>{{ post.get('likes') if post.get('likes') is not none else '—' }}</td>
-        <td>{{ '%.2f'|format(post.get('score')) if post.get('score') is not none else '—' }}</td>
+        <td class="nowrap">
+            {{ '%.2f'|format(post.get('score')) if post.get('score') is not none else '—' }}
+        </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" style="color:#999;">未找到相关帖子</td></tr>
+    <tr><td colspan="6" style="color:#999;">未找到相关帖子</td></tr>
     {% endfor %}
     </tbody>
 </table>

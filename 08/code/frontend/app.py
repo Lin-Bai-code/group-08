@@ -65,7 +65,7 @@ def index():
     try:
         lng = parse_number("lng", lng, "经度", -180, 180)
         lat = parse_number("lat", lat, "纬度", -90, 90)
-        radius = parse_number("radius", radius, "半径", 0)
+        radius = parse_number("radius", radius, "半径", 0, 100000)
 
         users = api_get("/api/nearby", {
             "longitude": lng,

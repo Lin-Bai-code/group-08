@@ -5,7 +5,7 @@ body {
 }
 
 .container {
-    max-width: 1000px;
+    max-width: 1100px;
     margin: 0 auto;
     background: #fff;
     padding: 20px;
@@ -63,6 +63,7 @@ th, td {
 th {
     background: #4CAF50;
     color: #fff;
+    white-space: nowrap;
 }
 
 tr:nth-child(even) {
@@ -76,6 +77,17 @@ tr:hover {
 .search-table th,
 .search-table td {
     text-align: left;
+    vertical-align: top;
+}
+
+.search-table .nowrap {
+    white-space: nowrap;
+}
+
+.search-table .id-cell {
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    word-break: break-all;
 }
 
 .link-container {
