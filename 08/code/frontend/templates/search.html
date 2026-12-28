@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}帖子搜索{% endblock %}
+
+{% block content %}
+<h1>帖子搜索</h1>
+
+<div class="form-container">
+    <form method="get" action="/search">
+        <input type="text" name="q" value="{{ q }}" placeholder="关键词，可选">
+        <input type="text" name="tag" value="{{ tag }}" placeholder="标签，可选">
+        <button type="submit">搜索</button>
+    </form>
+</div>
+
+{% if not searched %}
+<div class="info">请输入关键词或标签后再搜索。</div>
+{% endif %}
+
+{% if error %}
+<div class="error">{{ error }}</div>
+{% endif %}
+
+{% if searched and not error %}
+<div class="info">共命中 {{ total }} 条</div>
+{% endif %}
+
+{% if searched and not error %}
+<table class="search-table">
+    <thead>
+    <tr>
+        <th>作者</th>
+        <th>标题/正文</th>
+        <th>标签</th>
+        <th>点赞</th>
+        <th>相关度</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for post in posts %}
+    {% set author = post.get('author') %}
+    <tr>
+        <td>
+            {% if author is mapping %}
+                {{ author.get('nickname') or author.get('username') or post.get('author_id', 'N/A') }}
+            {% else %}
+                {{ post.get('author_id', 'N/A') }}
+            {% endif %}
+        </td>
+        <td>{{ ((post.get('title') or '') ~ ' ' ~ (post.get('body') or post.get('content') or ''))|truncate(80) }}</td>
+        <td>{{ (post.get('tags') or [])|join('、') or '—' }}</td>
+        <td>{{ post.get('likes') if post.get('likes') is not none else '—' }}</td>
+        <td>{{ '%.2f'|format(post.get('score')) if post.get('score') is not none else '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" style="color:#999;">未找到相关帖子</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
+<div class="link-container">
+    <a href="/">← 返回附近的人</a>
+</div>
+{% endblock %}
