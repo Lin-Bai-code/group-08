@@ -1,7 +1,7 @@
 name: Python CI with MongoDB
 on:
   push:
-    branches: ["main", "issue*"]
+    branches: ["main", "issue*", "issue/**"]
   pull_request:
     branches: ["main"]
 jobs:
